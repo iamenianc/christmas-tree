@@ -14,6 +14,8 @@ export interface Dog {
   bark(): void;
   isBarking(): boolean;
   hitTest(raycaster: THREE.Raycaster): number | null;
+  /** Current behavior state; lets the model lab find poses deterministically. */
+  getState(): State;
   /** Point of interest on the ground (e.g. the snow message's writing edge).
    *  The dog drops whatever it is doing and goes to watch it; null = stand down. */
   setAttention(tip: THREE.Vector3 | null): void;
@@ -606,22 +608,19 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
     for (let i = 0; i < legs.length; i++) {
       const swing = i % 2 === 0 ? legSwing : -legSwing;
-      // sit: fronts stay vertical, hinds fold under; lie: all legs splayed flat
-      const targetRot =
-        legPose === 'swing'
-          ? swing
-          : legPose === 'sit'
-            ? i < 2
-              ? 0
-              : -1.9
-            : legPose === 'bow'
-              ? i < 2
-                ? 0
-                : -0.6
-              : i < 2
-                ? 1.5
-                : -1.5;
-      legs[i]!.rotation.x += (targetRot - legs[i]!.rotation.x) * k;
+      // sit: fronts vertical, hinds folded with paws flat on the snow in
+      // front (a deep fold would bury the paws inside the torso). lie: all
+      // legs splayed out to the sides so paws stay visible on the snow.
+      // bow: hinds reach back-down to the ground.
+      const side = i % 2 === 0 ? 1 : -1;
+      let targetRotX = 0;
+      let targetRotZ = 0;
+      if (legPose === 'swing') targetRotX = swing;
+      else if (legPose === 'sit') targetRotX = i < 2 ? 0 : -0.75;
+      else if (legPose === 'bow') targetRotX = i < 2 ? 0 : 0.5;
+      else targetRotZ = side * 1.45;
+      legs[i]!.rotation.x += (targetRotX - legs[i]!.rotation.x) * k;
+      legs[i]!.rotation.z += (targetRotZ - legs[i]!.rotation.z) * k;
     }
     group.rotation.z += (bank - group.rotation.z) * k;
     const earTarget =
@@ -657,5 +656,5 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     return hits.length > 0 ? hits[0]!.distance : null;
   };
 
-  return { group, update, bark, isBarking: () => ring.visible, hitTest, setAttention };
+  return { group, update, bark, isBarking: () => ring.visible, hitTest, getState: () => state, setAttention };
 }
