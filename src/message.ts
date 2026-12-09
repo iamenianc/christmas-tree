@@ -32,7 +32,8 @@ export function recipientNames(): string[] {
     }
     for (const part of decoded.split(/[-_+]+/)) {
       const w = part.trim();
-      if (w) words.push(w.charAt(0).toUpperCase() + w.slice(1));
+      // keep the URL's exact casing — no auto-capitalisation
+      if (w) words.push(w);
     }
   }
   return words.slice(0, 6);
@@ -51,9 +52,10 @@ export function messageLines(): [string, string] {
 
 const LINES = messageLines();
 const WRITE_SECONDS = 15;
-const CANVAS_W = 1500;
+/** Minimum canvas width; grows further if the message needs more room. */
+const MIN_CANVAS_W = 1500;
 const CANVAS_H = 600;
-const PLANE_W = 6.4;
+const CANVAS_PAD = 80;
 const PLANE_H = 2.56;
 const LINE_Y = [230, 450];
 const BANDS: Array<[number, number]> = [
@@ -219,6 +221,26 @@ export function createSnowMessage(
 ): SnowMessage {
   const group = new THREE.Group();
 
+  const EM = 96;
+  const TRACK = 0.1 * EM;
+
+  // ---- size the sheet to the message: the widest line decides the canvas,
+  // so long names never force a downscale; short ones keep a compact sheet
+  const lineWidths = LINES.map((line) => {
+    let w = 0;
+    for (const ch of line) {
+      w += (ch === ' ' ? SPACE_W : GLYPHS[ch]?.w ?? 0.5) * EM + TRACK;
+    }
+    return w;
+  });
+  const maxWidth = Math.max(...lineWidths);
+  const CANVAS_W = Math.max(
+    MIN_CANVAS_W,
+    Math.ceil((maxWidth + CANVAS_PAD) / 4) * 4,
+  );
+  // keep the snow decal's world proportions matched to the canvas
+  const PLANE_W = (PLANE_H * CANVAS_W) / CANVAS_H;
+
   // ---- ink layer: stroke-drawn cursive with hand wobble ----
   const ink = document.createElement('canvas');
   ink.width = CANVAS_W;
@@ -231,9 +253,6 @@ export function createSnowMessage(
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-
-  const EM = 96;
-  const TRACK = 0.1 * EM;
 
   const drawStroke = (pts: number[][], oy: number, color: string): void => {
     ictx.strokeStyle = color;
@@ -254,18 +273,9 @@ export function createSnowMessage(
     ictx.stroke();
   };
 
-  const widths: number[] = LINES.map((line) => {
-    let w = 0;
-    for (const ch of line) {
-      w += (ch === ' ' ? SPACE_W : GLYPHS[ch]?.w ?? 0.5) * EM + TRACK;
-    }
-    return w;
-  });
-  // fit: shrink em if line 1 overflows; centre with the SCALED width
-  const fitScale = Math.min(1, (CANVAS_W - 80) / widths[0]!);
   const lineMeta: GlyphLine[] = LINES.map((_, li) => ({
-    left: (CANVAS_W - widths[li]! * fitScale) / 2,
-    width: widths[li]! * fitScale,
+    left: (CANVAS_W - lineWidths[li]!) / 2,
+    width: lineWidths[li]!,
   }));
 
   LINES.forEach((line, li) => {
@@ -273,12 +283,12 @@ export function createSnowMessage(
     let x = meta.left;
     for (const ch of line) {
       if (ch === ' ') {
-        x += (SPACE_W * EM + TRACK) * fitScale;
+        x += SPACE_W * EM + TRACK;
         continue;
       }
       const glyph = GLYPHS[ch];
       if (!glyph) {
-        x += (0.5 * EM + TRACK) * fitScale;
+        x += 0.5 * EM + TRACK;
         continue;
       }
       const jy = (rnd() - 0.5) * 6;
@@ -286,7 +296,6 @@ export function createSnowMessage(
       ictx.save();
       ictx.translate(x, LINE_Y[li]! + jy);
       ictx.rotate(rot);
-      ictx.scale(fitScale, fitScale);
       ictx.translate(0, -EM);
       ictx.lineWidth = EM * 0.115;
       ictx.lineCap = 'round';
@@ -299,7 +308,7 @@ export function createSnowMessage(
         drawStroke(st, 0, 'rgba(64,84,124,0.95)');
       }
       ictx.restore();
-      x += (glyph.w * EM + TRACK) * fitScale;
+      x += glyph.w * EM + TRACK;
     }
   });
 
