@@ -26,7 +26,7 @@ const COUNT = 1400;
 const HEIGHT = 16;
 const RADIUS = 14;
 
-export function createSnow(): Snowfall {
+export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   const positions = new Float32Array(COUNT * 3);
   const speeds = new Float32Array(COUNT);
   const phases = new Float32Array(COUNT);
@@ -61,9 +61,21 @@ export function createSnow(): Snowfall {
       const z = arr[i * 3 + 2] ?? 0;
       let y = (arr[i * 3 + 1] ?? 0) - speeds[i]! * dt;
       if (y < 0) y += HEIGHT;
+      let nx = x + Math.sin(elapsed * 0.7 + phases[i]!) * 0.12 * dt;
+      let nz = z + Math.cos(elapsed * 0.6 + phases[i]!) * 0.12 * dt;
+      // slide flakes out of the foliage volume instead of falling through it
+      if (radiusAt && y < 7) {
+        const hr = Math.hypot(nx, nz);
+        const need = radiusAt(y) + 0.12;
+        if (hr < need) {
+          const s = need / Math.max(hr, 0.001);
+          nx *= s;
+          nz *= s;
+        }
+      }
       arr[i * 3 + 1] = y;
-      arr[i * 3] = x + Math.sin(elapsed * 0.7 + phases[i]!) * 0.12 * dt;
-      arr[i * 3 + 2] = z + Math.cos(elapsed * 0.6 + phases[i]!) * 0.12 * dt;
+      arr[i * 3] = nx;
+      arr[i * 3 + 2] = nz;
     }
     attr.needsUpdate = true;
   };

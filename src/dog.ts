@@ -139,7 +139,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // soft contact shadow so the dog reads as planted on the snow
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.3, 20),
+    new THREE.CircleGeometry(0.22, 20),
     new THREE.MeshBasicMaterial({
       color: 0x101a2e,
       transparent: true,
@@ -173,7 +173,8 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   group.add(ring);
 
   // ---- behavior state machine ----
-  const ANNULUS_IN = 3.0;
+  // outside the outermost gift footprint so the dog never runs through boxes
+  const ANNULUS_IN = 3.4;
   const ANNULUS_OUT = 5.2;
   const RUN_SPEED = 2.1;
   const WALK_SPEED = 1.3;

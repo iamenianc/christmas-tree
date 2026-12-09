@@ -39,7 +39,7 @@ function main(): void {
   const dog = createDog(decor.giftSpots, treeScene.camera);
   treeScene.scene.add(dog.group);
 
-  const snow = createSnow();
+  const snow = createSnow(tree.radiusAt);
   treeScene.scene.add(snow.points);
 
   const rig = createCameraRig(treeScene.camera, canvas);

@@ -112,8 +112,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
         ornSlots.push({
           y,
           angle,
-          // nestle against the branch surface so nothing floats or clips inside
-          r: surface + 0.02 + rand() * 0.04,
+          // rest on top of the tuft layer so spheres neither float nor bury
+          r: surface + 0.14 + rand() * 0.06,
           scale: 0.07 + rand() * 0.05,
           color: ORNAMENT_COLORS[Math.floor(rand() * ORNAMENT_COLORS.length)]!,
         });
@@ -148,7 +148,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const t = i / STEPS;
     const y = garlandBottom + t * (garlandTop - garlandBottom);
     const a = t * turns * Math.PI * 2 + 0.6;
-    const r = tree.radiusAt(y) + 0.05;
+    // outside the ornament shells so the garland drapes over rather than through
+    const r = tree.radiusAt(y) + 0.16;
     helixPoints.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
   }
   const curve = new THREE.CatmullRomCurve3(helixPoints);
@@ -173,7 +174,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   for (let i = 0; i < 150; i++) {
     const y = 0.7 + rand() * (tree.topY - 1.2);
     const a = rand() * Math.PI * 2;
-    const r = tree.radiusAt(y) + 0.04;
+    const r = tree.radiusAt(y) + 0.18;
     lightSlots.push({
       pos: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r),
       phase: rand() * Math.PI * 2,
@@ -213,7 +214,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       metalness: 0.5,
     }),
   );
-  star.position.y = tree.topY + 0.32;
+  // clear of the top tier tips so the star never sinks into foliage
+  star.position.y = tree.topY + 0.45;
   group.add(star);
 
   const glow = new THREE.Sprite(
@@ -242,8 +244,9 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   ];
   const giftSpots: THREE.Vector3[] = [];
   for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + rand() * 0.5;
-    const dist = 1.7 + rand() * 1.0;
+    // alternating rings + tight jitter so neighbour gifts never intersect
+    const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.22 + 0.11;
+    const dist = i % 2 === 0 ? 1.9 + rand() * 0.3 : 2.6 + rand() * 0.3;
     const w = 0.42 + rand() * 0.38;
     const h = 0.3 + rand() * 0.36;
     const d = 0.42 + rand() * 0.38;
