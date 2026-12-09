@@ -141,9 +141,11 @@ function main(): void {
     treeScene.setFogForDistance(
       treeScene.camera.position.distanceTo(rig.controls.target),
     );
-    globe.setReveal(
-      globeRevealForDistance(treeScene.camera.position.distanceTo(GLOBE_CENTER)),
+    const reveal = globeRevealForDistance(
+      treeScene.camera.position.distanceTo(GLOBE_CENTER),
     );
+    globe.setReveal(reveal);
+    treeScene.setSnowSpread(reveal);
     treeScene.render();
 
     sampleFrames++;

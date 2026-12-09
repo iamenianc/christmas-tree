@@ -51,3 +51,34 @@ export function makePlanetMesh(material: THREE.Material): THREE.Mesh {
   mesh.position.y = -PLANET_R;
   return mesh;
 }
+
+/** Solid snow mass under the walkable cap: hugs the glass inside and closes
+ *  on a flat bottom disc so the snow reads as settled inside the globe. */
+export function makeSnowBody(material: THREE.Material): THREE.Mesh {
+  const pts = [
+    new THREE.Vector2(40, -6.85),
+    new THREE.Vector2(39.5, -12),
+    new THREE.Vector2(37, -20),
+    new THREE.Vector2(33, -26),
+    new THREE.Vector2(30, -29.5),
+    new THREE.Vector2(0.001, -30),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 64);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
+}
+
+/** Pedestal collar cradling the underside of the glass sphere. */
+export function makePedestal(material: THREE.Material): THREE.Mesh {
+  const pts = [
+    new THREE.Vector2(16, -35),
+    new THREE.Vector2(18.5, -37.5),
+    new THREE.Vector2(19.5, -40.5),
+    new THREE.Vector2(16, -43.5),
+    new THREE.Vector2(8, -45.5),
+    new THREE.Vector2(0.001, -46),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 64);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
+}

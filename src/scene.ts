@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makePlanetMesh } from './planet';
+import { makePlanetMesh, makeSnowBody, makePedestal } from './planet';
 import { mulberry32 } from './tree';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -64,6 +64,8 @@ export interface TreeScene {
   setQualityStage(stage: number): void;
   /** Keep the fog starting beyond the tree however far the camera pulls back. */
   setFogForDistance(dist: number): void;
+  /** Widen the snow field toward the glass as the globe reveal ramps up. */
+  setSnowSpread(t: number): void;
   dispose(): void;
 }
 
@@ -220,7 +222,24 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const ground = makePlanetMesh(
     new THREE.MeshLambertMaterial({ color: 0xdfe9f6, map: speckleTex }),
   );
-  scene.add(ground);
+  // snow mass + walkable cap share one spread group so zoom-out can widen
+  // the snow toward the glass wall without moving anything vertically
+  const snowBody = makeSnowBody(ground.material as THREE.Material);
+  (snowBody.material as THREE.Material).side = THREE.DoubleSide;
+  const snowSpread = new THREE.Group();
+  snowSpread.add(ground, snowBody);
+  scene.add(snowSpread);
+  const pedestal = makePedestal(
+    new THREE.MeshLambertMaterial({ color: 0x4a3527, side: THREE.DoubleSide }),
+  );
+  scene.add(pedestal);
+
+  let snowSpreadT = 0;
+  const setSnowSpread = (t: number): void => {
+    snowSpreadT = Math.max(0, Math.min(1, t));
+    const s = 1 + 0.05 * snowSpreadT;
+    snowSpread.scale.set(s, 1, s);
+  };
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -293,6 +312,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
     render,
     setQualityStage,
     setFogForDistance,
+    setSnowSpread,
     dispose,
   };
 }
