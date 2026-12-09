@@ -7,9 +7,11 @@ import { surfaceY } from './planet';
  * close to the glass. Fully procedural: capsule torso with fur ruff, tapered
  * limbs with dark stockings and hooves, merged-geometry branching antlers,
  * big glossy eyes, and one emissive nose that pulses and lights the snow.
- * The gait is a lively diagonal trot with high front-knee recovery (the
- * "prance"), a two-beat body bounce, counter-bobbing head, twitching ears
- * and a wagging tail. Movement follows the planet's curvature via surfaceY.
+ * The gait is stotting / pronking — the bouncing bound real deer do: all
+ * four legs land stacked and drive the body off the ground in an airborne
+ * arc with legs tucked under an arched back, then land and push off again,
+ * with the push pulsing forward speed. Twitching ears and a wagging tail
+ * ride on top. Movement follows the planet's curvature via surfaceY.
  */
 
 export interface Reindeer {
@@ -27,8 +29,10 @@ const NOSE_RED = 0xe01f14;
 
 // prance ring: just inside the glass rim (DOME_R = 40)
 const RING_R = 36.5;
-const SPEED = 2.7; // m/s along the ring — a lively trot
-const GAIT_W = 7.8; // stride-phase angular velocity
+const SPEED = 2.7; // mean m/s along the ring (pulsed by the hop cycle)
+const HOP_W = 12.6; // ~2 hops/s — stotting cadence
+const STANCE = 0.42; // fraction of the hop cycle spent on the ground
+const HOP_LIFT = 0.24; // airborne arc height
 const BANK = 0.055; // lean into the circle
 
 function limb(
@@ -97,6 +101,7 @@ function glowTexture(): THREE.CanvasTexture {
 interface Leg {
   root: THREE.Group;
   knee: THREE.Group;
+  baseX: number;
 }
 
 function makeLeg(
@@ -141,7 +146,7 @@ function makeLeg(
   knee.add(hoof);
   root.add(knee);
   parent.add(root);
-  return { root, knee };
+  return { root, knee, baseX: x };
 }
 
 export function createReindeer(): Reindeer {
@@ -243,8 +248,10 @@ export function createReindeer(): Reindeer {
   glow.scale.setScalar(0.5);
   glow.position.copy(nose.position);
   head.add(glow);
-  const noseLight = new THREE.PointLight(0xff2a1a, 2.4, 5.5, 2);
-  noseLight.position.copy(nose.position);
+  // pushed ahead of the muzzle so the pool lands on the snow in front; any
+  // closer and the red light stains the coat instead of the ground
+  const noseLight = new THREE.PointLight(0xff2a1a, 1.5, 4.5, 2);
+  noseLight.position.set(nose.position.x, nose.position.y, nose.position.z + 0.3);
   head.add(noseLight);
 
   // big glossy eyes with glints
@@ -323,17 +330,30 @@ export function createReindeer(): Reindeer {
   shadow.position.y = 0.012;
   group.add(shadow);
 
-  // diagonal-pair trot phases: FL with RR, FR with RL
-  const phases = [0, Math.PI, Math.PI, 0];
-
   let angle = 1.1; // start somewhere along the ring
   let gait = 0;
 
   const update = (dt: number, elapsed: number): void => {
+    // ---- stotting / pronking: a bouncing bound, not a trot ----
+    // all four legs land together and drive the body off the ground; the
+    // whole animal hangs in an arc, legs tucked under an arched back, then
+    // lands stacked again. The push-off also pulses forward speed.
+    gait += HOP_W * dt;
+    const cyc = (gait % (Math.PI * 2)) / (Math.PI * 2);
+    const stance = cyc < STANCE;
+    const sp = stance ? cyc / STANCE : 0; // stance progress 0..1
+    const f = stance ? 0 : (cyc - STANCE) / (1 - STANCE); // flight progress 0..1
+    const push = stance ? Math.sin(sp * Math.PI) : 0; // thrust peaks mid-stance
+    // airborne arc: 0 on the ground, peaks mid-flight
+    const air = stance ? 0 : Math.sin(f * Math.PI);
+    // landing soak ramps in over the first frames of stance so the body never
+    // snaps between flight and ground contact
+    const soak = stance ? Math.pow(1 - sp, 2) * Math.min(1, sp / 0.15) : 0;
+
     // prance ring: gentle radius wobble so the circle isn't mechanically exact
     const r =
       RING_R + Math.sin(elapsed * 0.23) * 0.8 + Math.sin(elapsed * 0.11 + 2.1) * 0.5;
-    angle += (SPEED / r) * dt;
+    angle += ((SPEED * (0.8 + 0.45 * push + 0.12 * air)) / r) * dt;
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
     group.position.set(x, surfaceY(x, z), z);
@@ -341,32 +361,42 @@ export function createReindeer(): Reindeer {
     group.rotation.y = Math.atan2(-Math.sin(angle), Math.cos(angle));
     group.rotation.z = BANK;
 
-    gait += GAIT_W * dt;
-    const p = gait;
-    // two-beat bounce and a slight prancing pitch
-    body.position.y = 0.05 * Math.abs(Math.sin(p)) - 0.015;
-    body.rotation.x = 0.04 * Math.sin(p + 0.7) - 0.02;
+    // body: airborne arc, landing soak, nose lifts as the back arches
+    body.position.y = -0.015 + HOP_LIFT * air - 0.05 * soak;
+    body.rotation.x = -0.05 * air + 0.04 * soak;
 
+    // leg sweeps are continuous across the stance/flight switch: stance
+    // drives from planted-forward to driven-back, flight mirrors that arc
+    // with the tuck folded on top, so nothing pops at the boundary
+    const cosf = stance ? 0 : Math.cos(f * Math.PI);
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i]!;
-      const ph = phases[i]!;
-      const s = Math.sin(p + ph);
       const front = i < 2;
-      if (front) {
-        // reach back on push-off, recover with a high knee tuck
-        leg.root.rotation.x = 0.55 * s;
-        leg.knee.rotation.x = 1.05 * Math.pow(Math.max(0, -s), 1.25);
+      if (stance) {
+        leg.root.rotation.x = front ? -0.18 + 0.36 * sp : 0.15 - 0.3 * sp;
+        leg.knee.rotation.x = 0.3 * soak;
+        leg.root.position.x = leg.baseX;
       } else {
-        leg.root.rotation.x = 0.42 * s;
-        leg.knee.rotation.x = 0.6 * Math.pow(Math.max(0, -s), 1.25);
+        if (front) {
+          leg.root.rotation.x = 0.18 * cosf - 0.28 * air;
+          leg.knee.rotation.x = 1.4 * air;
+        } else {
+          leg.root.rotation.x = -0.15 * cosf + 0.3 * air;
+          leg.knee.rotation.x = 1.15 * air;
+        }
+        leg.root.position.x = leg.baseX * (1 - 0.22 * air);
       }
     }
 
-    // head: held up in a prance, bobbing counter to the body, glancing around
-    head.rotation.x = -0.12 + 0.06 * Math.sin(p + 2.2);
+    // contact shadow shrinks and fades while the body is airborne
+    shadow.scale.setScalar(1 - 0.22 * air);
+    (shadow.material as THREE.MeshBasicMaterial).opacity = 0.28 * (1 - 0.4 * air);
+
+    // arched neck: crest lifts, head rides the hop, glancing around
+    neck.rotation.x = 0.7 + 0.12 * air;
+    head.rotation.x = -0.1 + 0.1 * air;
     head.rotation.y =
       0.28 * Math.sin(elapsed * 0.31) + 0.1 * Math.sin(elapsed * 0.83 + 1.7);
-    neck.rotation.x = 0.55 + 0.05 * Math.sin(p + 2.0);
 
     // ears: pinned back by the wind, with occasional sharp twitches
     for (let i = 0; i < ears.length; i++) {
@@ -375,15 +405,16 @@ export function createReindeer(): Reindeer {
       ears[i]!.rotation.z = (i === 0 ? 1 : -1) * 0.1 * Math.sin(elapsed * 26) * tw;
     }
 
+    // tail flicks up on every bound
     tail.rotation.z = 0.4 * Math.sin(elapsed * 5.2);
-    tail.rotation.x = -0.3 + 0.18 * Math.sin(elapsed * 5.2 + 1.1);
+    tail.rotation.x = -0.3 - 0.35 * air + 0.12 * Math.sin(elapsed * 5.2 + 1.1);
 
     // the nose pulses like a slow beacon — emissive stays high so the red
     // always reads as a glow, with a gentle breathe on top
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.3);
     noseMat.emissiveIntensity = 2.1 + 0.9 * pulse;
     glow.scale.setScalar(0.6 + 0.22 * pulse);
-    noseLight.intensity = 2.6 + 1.8 * pulse;
+    noseLight.intensity = 1.2 + 0.8 * pulse;
   };
 
   return { group, update };
