@@ -23,6 +23,8 @@ function furPuff(radius: number, color: number): THREE.Mesh {
 
 export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog {
   const group = new THREE.Group();
+  // toy-bred-up: reads clearly against the tree from every vantage
+  group.scale.setScalar(1.4);
 
   const bodyMat = new THREE.MeshLambertMaterial({ color: BROWN });
   const tanMat = new THREE.MeshLambertMaterial({ color: TAN });
@@ -48,7 +50,8 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const chest = furPuff(0.06, TAN);
   chest.position.set(0, -0.04, 0.16);
   torso.add(chest);
-  torso.position.y = 0.19;
+  // torso sits high so the legs show below the body line
+  torso.position.y = 0.3;
   group.add(torso);
 
   // head group: skull, muzzle, nose, floppy ears, eyes
@@ -92,12 +95,12 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   ];
   for (const [x, z] of legSpots) {
     const hip = new THREE.Group();
-    hip.position.set(x, 0.16, z);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.16, 6), tanMat);
-    leg.position.y = -0.08;
+    hip.position.set(x, -0.02, z);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.24, 6), tanMat);
+    leg.position.y = -0.12;
     hip.add(leg);
-    const paw = furPuff(0.026, TAN);
-    paw.position.y = -0.155;
+    const paw = furPuff(0.032, TAN);
+    paw.position.y = -0.225;
     hip.add(paw);
     torso.add(hip);
     legs.push(hip);
@@ -105,10 +108,10 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // generous invisible tap target (opacity 0 but raycastable)
   const hitMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 8, 6),
+    new THREE.SphereGeometry(0.3, 8, 6),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   );
-  hitMesh.position.y = 0.22;
+  hitMesh.position.y = 0.32;
   group.add(hitMesh);
 
   // bark cue: expanding ring pulse at the head (robust across renderers)
@@ -239,7 +242,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       const speed = state === 'run' ? RUN_SPEED : WALK_SPEED;
       const arrived = moveToward(dt, speed);
       legSwing = Math.sin(t * 14) * 0.7;
-      torsoY = 0.19 + Math.abs(Math.sin(t * 14)) * 0.02;
+      torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.02;
       headPitch = Math.sin(t * 14) * 0.06;
       tailSpeed = 9;
       tailAmp = 0.6;
@@ -249,14 +252,14 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       }
     } else if (state === 'sit') {
       torsoPitch = -0.45;
-      torsoY = 0.16;
+      torsoY = 0.26;
       legFold = 1;
       headPitch = -0.15;
       tailSpeed = 4;
       tailAmp = 0.35;
       if (stateTime > stateDuration) arriveThenDecide();
     } else if (state === 'lie') {
-      torsoY = 0.1;
+      torsoY = 0.15;
       legFold = 1;
       headPitch = 0.05;
       tailSpeed = 2.5;
@@ -274,7 +277,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       }
     } else if (state === 'bark') {
       headPitch = -0.35;
-      torsoY = 0.19 + Math.sin(Math.min(1, stateTime / 0.5) * Math.PI) * 0.05;
+      torsoY = 0.3 + Math.sin(Math.min(1, stateTime / 0.5) * Math.PI) * 0.05;
       tailSpeed = 12;
       tailAmp = 0.7;
       if (stateTime > stateDuration) {
