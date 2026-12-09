@@ -1,0 +1,45 @@
+# Christmas Tree — interactive 3D scene
+
+A festive, free-orbit 3D Christmas tree built with TypeScript + Three.js + Vite.
+No backend, no assets: everything (foliage, ornaments, garland, star, gifts,
+snow) is generated procedurally at load.
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+```bash
+npm run build      # typecheck + production bundle into dist/
+npm run preview    # serve the production bundle
+```
+
+## What you get
+
+- **Tree**: six displaced foliage tiers with ragged branch tips plus ~700
+  instanced branch tufts, trunk, plinth, and wrapped gifts with ribbons.
+- **Decor**: reflective ornaments nestled on the outer branch surface, a golden
+  garland helix, 300 twinkling fairy lights, and a glowing extruded star topper.
+- **Atmosphere**: three lighting modes (Dusk / Night / Festive), bloom glow,
+  snowfall, starfield, and a snowy ground plane.
+- **Camera**: OrbitControls with damping, subtle idle drift that yields
+  instantly to input, slow auto-orbit toggle, and four smooth camera presets
+  (Full / Star / Ornaments / Gifts).
+- **UI**: collapsible panel with lighting, atmosphere, viewpoint and
+  hide-UI controls; responsive down to phone viewports.
+- **Performance**: adaptive quality stages (pixel-ratio cap → bloom off →
+  sub-native render scale) kick in automatically on slow devices.
+
+## Source layout
+
+| file | role |
+| --- | --- |
+| `src/main.ts` | bootstrap, frame loop, adaptive quality |
+| `src/scene.ts` | renderer, lights, fog, bloom composer, lighting modes |
+| `src/tree.ts` | procedural foliage tiers + branch tufts |
+| `src/decor.ts` | ornaments, garland, lights, star, gifts |
+| `src/snow.ts` | falling snow particles |
+| `src/cameraRig.ts` | orbit controls, idle drift, presets, auto-orbit |
+| `src/ui.ts` | collapsible control panel |

@@ -1,0 +1,96 @@
+import { createTreeScene, type LightingMode, type TreeScene } from './scene';
+import { buildTree } from './tree';
+import { buildDecorations } from './decor';
+import { createSnow } from './snow';
+import { createCameraRig } from './cameraRig';
+import { buildUI } from './ui';
+
+function showFallback(message: string): void {
+  const box = document.createElement('div');
+  box.className = 'fallback';
+  box.textContent = message;
+  document.body.appendChild(box);
+}
+
+function main(): void {
+  const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
+  if (!canvas) {
+    showFallback('Missing #scene canvas.');
+    return;
+  }
+
+  let treeScene: TreeScene;
+  try {
+    treeScene = createTreeScene(canvas);
+  } catch (error) {
+    console.error(error);
+    showFallback('WebGL could not start on this device.');
+    return;
+  }
+
+  const tree = buildTree();
+  treeScene.scene.add(tree.group);
+
+  const decor = buildDecorations(tree);
+  treeScene.scene.add(decor.group);
+
+  const snow = createSnow();
+  treeScene.scene.add(snow.points);
+
+  const rig = createCameraRig(treeScene.camera, canvas);
+
+  let elapsed = 0;
+  let lastTime = performance.now();
+  // adaptive quality: shed resolution, then bloom, on persistently slow devices
+  let qualityStage = 0;
+  let sampleFrames = 0;
+  let sampleTime = 0;
+
+  const frame = (): void => {
+    const now = performance.now();
+    const rawDt = (now - lastTime) / 1000;
+    const dt = Math.min(rawDt, 0.05);
+    lastTime = now;
+    elapsed += dt;
+    decor.update(elapsed);
+    snow.update(dt, elapsed);
+    // camera transitions run on wall-clock time so slow frames still land on target
+    rig.update(rawDt, elapsed);
+    treeScene.render();
+
+    sampleFrames++;
+    sampleTime += rawDt;
+    if ((sampleTime >= 2 && sampleFrames >= 6) || sampleTime >= 8) {
+      const fps = sampleFrames / sampleTime;
+      if (fps < 28 && qualityStage === 0) {
+        qualityStage = 1;
+        treeScene.setQualityStage(1);
+      } else if (fps < 20 && qualityStage === 1) {
+        qualityStage = 2;
+        treeScene.setQualityStage(2);
+      } else if (fps < 15 && qualityStage === 2) {
+        qualityStage = 3;
+        treeScene.setQualityStage(3);
+      }
+      sampleFrames = 0;
+      sampleTime = 0;
+    }
+  };
+  treeScene.renderer.setAnimationLoop(frame);
+
+  const resize = (): void => {
+    treeScene.resize(window.innerWidth, window.innerHeight);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  buildUI({
+    onLighting: (mode: LightingMode) => treeScene.setLightingMode(mode),
+    onToggleSnow: (enabled: boolean) => snow.setEnabled(enabled),
+    onToggleAutoOrbit: (enabled: boolean) => rig.setAutoOrbit(enabled),
+    onToggleDrift: (enabled: boolean) => rig.setDrift(enabled),
+    onPreset: (presetId: string) => rig.goTo(presetId),
+  });
+}
+
+main();

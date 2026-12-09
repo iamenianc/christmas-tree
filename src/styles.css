@@ -1,0 +1,202 @@
+:root {
+  --panel-bg: rgba(10, 14, 26, 0.72);
+  --panel-line: rgba(255, 255, 255, 0.14);
+  --ink: #eef2ff;
+  --ink-dim: #9aa7c7;
+  --accent: #ffd76a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05081a;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  color: var(--ink);
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+/* ---------- control panel ---------- */
+
+.panel {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  width: 232px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--panel-line);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  user-select: none;
+  transition: transform 220ms ease, opacity 220ms ease;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.panel-title {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel.collapsed .panel-body {
+  display: none;
+}
+
+.panel.collapsed {
+  width: 150px;
+}
+
+.group-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  margin-bottom: 4px;
+}
+
+.seg-row {
+  display: flex;
+  gap: 4px;
+}
+
+.seg-row button,
+.preset-row button {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 11px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.seg-row button:hover,
+.preset-row button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.seg-row button[aria-pressed="true"],
+.preset-row button[aria-pressed="true"] {
+  background: rgba(255, 215, 106, 0.18);
+  border-color: rgba(255, 215, 106, 0.55);
+  color: var(--accent);
+}
+
+.toggle-row {
+  display: flex;
+  gap: 4px;
+}
+
+.toggle-row button {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 11px;
+  color: var(--ink-dim);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.toggle-row button[aria-pressed="true"] {
+  color: var(--accent);
+  background: rgba(255, 215, 106, 0.16);
+  border-color: rgba(255, 215, 106, 0.5);
+}
+
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--ink-dim);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- hidden-UI restore chip ---------- */
+
+.restore-chip {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  padding: 7px 12px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  background: rgba(10, 14, 26, 0.5);
+  border: 1px solid var(--panel-line);
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 160ms ease;
+  backdrop-filter: blur(6px);
+}
+
+.restore-chip:hover {
+  opacity: 1;
+  color: var(--ink);
+}
+
+body.ui-hidden .panel {
+  transform: translateY(12px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body:not(.ui-hidden) .restore-chip {
+  display: none;
+}
+
+/* ---------- fallback message ---------- */
+
+.fallback {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--ink);
+  background: #05081a;
+}
