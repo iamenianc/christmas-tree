@@ -118,7 +118,12 @@ function main(): void {
       ),
       treeScene.camera,
     );
-    // nearest tap wins: dog barks, gift opens with the magic animation
+    // nearest tap wins: baubles hop, gifts open, dog barks
+    const bauble = decor.hitBauble(raycaster);
+    if (bauble) {
+      decor.bounceBauble(bauble);
+      return;
+    }
     const dogDist = dog.hitTest(raycaster);
     const gift = decor.hitGift(raycaster);
     if (gift && (dogDist === null || gift.dist < dogDist)) decor.open(gift.group);

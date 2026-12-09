@@ -176,7 +176,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   // The dog trots along a ring around the tree (3.4-5.2 m), confined to the
   // angular sector opposite the snow-message wedge. Following the arc (never
   // a chord) means it can't cut across the message, the gifts or the tree.
-  const ANNULUS_IN = 3.4;
+  const ANNULUS_IN = 3.8;
   const ANNULUS_OUT = 5.2;
   const RUN_SPEED = 2.1;
   const WALK_SPEED = 1.3;

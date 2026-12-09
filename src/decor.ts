@@ -7,6 +7,8 @@ export interface DecorBuild {
   update(elapsed: number, dt: number): void;
   open(gift: THREE.Group): void;
   hitGift(raycaster: THREE.Raycaster): { group: THREE.Group; dist: number } | null;
+  hitBauble(raycaster: THREE.Raycaster): THREE.Group | null;
+  bounceBauble(bauble: THREE.Group): void;
 }
 
 const ORNAMENT_COLORS = [0xc8102e, 0xe6b31e, 0xc9ccd6, 0x1e3a8a, 0xf3ead8, 0x8a1f3d];
@@ -314,27 +316,136 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     bursts.push({ points, vels, light, t: 0 });
   };
 
+  // ---- doves: released by an opened gift, glide away and fade ----
+  interface Dove {
+    group: THREE.Group;
+    wings: THREE.Mesh[];
+    vel: THREE.Vector3;
+    t: number;
+    life: number;
+    mat: THREE.MeshLambertMaterial;
+  }
+  const doves: Dove[] = [];
+  const makeDove = (): void => {
+    if (doves.length >= 10) return;
+    const mat = new THREE.MeshLambertMaterial({
+      color: 0xf6f3ec,
+      transparent: true,
+    });
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), mat);
+    body.scale.set(1, 0.85, 1.5);
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mat);
+    head.position.set(0, 0.035, 0.08);
+    g.add(head);
+    const wings: THREE.Mesh[] = [];
+    for (const side of [-1, 1]) {
+      const wg = new THREE.BoxGeometry(0.16, 0.012, 0.08);
+      wg.translate(side * 0.08, 0, 0);
+      const wing = new THREE.Mesh(wg, mat);
+      wing.position.set(side * 0.02, 0.02, 0);
+      g.add(wing);
+      wings.push(wing);
+    }
+    group.add(g);
+    const a = randRange(0, Math.PI * 2);
+    doves.push({
+      group: g,
+      wings,
+      vel: new THREE.Vector3(
+        Math.cos(a) * randRange(0.5, 1.1),
+        randRange(1.2, 1.8),
+        Math.sin(a) * randRange(0.5, 1.1),
+      ),
+      t: 0,
+      life: randRange(3.5, 5),
+      mat,
+    });
+  };
+  const spawnDoves = (pos: THREE.Vector3): void => {
+    for (let i = 0; i < 2; i++) {
+      if (doves.length >= 10) return;
+      makeDove();
+      const d = doves[doves.length - 1]!;
+      d.group.position.set(
+        pos.x + (i - 0.5) * 0.24,
+        pos.y + 0.25,
+        pos.z + (i - 0.5) * 0.24,
+      );
+    }
+  };
+
   interface GiftAnim {
     group: THREE.Group;
     phase: 'idle' | 'opening' | 'hidden' | 'regen';
     t: number;
     regenAt: number;
+    bauble: THREE.Group;
+    baubleBaseY: number;
+    bounceT: number;
   }
   const gifts: GiftAnim[] = [];
   const giftSpots: THREE.Vector3[] = [];
-  for (let i = 0; i < 9; i++) {
-    // alternating rings + tight jitter so neighbour gifts never intersect
-    const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.22 + 0.11;
-    const dist = i % 2 === 0 ? 1.9 + rand() * 0.3 : 2.6 + rand() * 0.3;
-    const w = 0.42 + rand() * 0.38;
-    const h = 0.3 + rand() * 0.36;
-    const d = 0.42 + rand() * 0.38;
+  // 27 gifts (3x) on three rings, spread across the sector that stays clear
+  // of the snow-message wedge (1.6 .. 2pi-0.35 rad) and the dog's arc ring
+  const WEDGE_START = 1.6;
+  const WEDGE_SPAN = Math.PI * 2 - 0.35 - WEDGE_START;
+  const GIFT_RINGS = [1.8, 2.5, 3.1];
+  for (let i = 0; i < 27; i++) {
+    const ring = i % 3;
+    const slot = Math.floor(i / 3);
+    const a =
+      WEDGE_START + WEDGE_SPAN * ((slot + 0.5 + ring * 0.22) / 9) + 0.06;
+    const dist = GIFT_RINGS[ring]! + rand() * 0.18;
+    const w = 0.34 + rand() * 0.3;
+    const h = 0.26 + rand() * 0.3;
+    const d = 0.34 + rand() * 0.3;
     const [body, ribbon] = giftPalettes[i % giftPalettes.length]!;
     const gift = makeGift(rand, w, h, d, body, ribbon);
     gift.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
     group.add(gift);
-    gifts.push({ group: gift, phase: 'idle', t: 0, regenAt: 0 });
+
+    // the bauble an opened gift leaves behind on the snow
+    const bauble = new THREE.Group();
+    bauble.userData.bauble = true;
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: ORNAMENT_COLORS[(i * 7) % ORNAMENT_COLORS.length]!,
+        roughness: 0.15,
+        metalness: 0.95,
+        envMapIntensity: 1.2,
+      }),
+    );
+    bauble.add(ball);
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 0.035, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0xcaa64e,
+        roughness: 0.35,
+        metalness: 0.85,
+      }),
+    );
+    cap.position.y = 0.105;
+    bauble.add(cap);
+    bauble.position.copy(gift.position);
+    bauble.position.y = 0.1;
+    bauble.visible = false;
+    group.add(bauble);
+
+    gifts.push({
+      group: gift,
+      phase: 'idle',
+      t: 0,
+      regenAt: 0,
+      bauble,
+      baubleBaseY: 0.1,
+      bounceT: -1,
+    });
   }
+  const baubleToGa = new Map<THREE.Group, GiftAnim>();
+  for (const ga of gifts) baubleToGa.set(ga.bauble, ga);
   const syncSpots = (): void => {
     giftSpots.length = 0;
     for (const ga of gifts) {
@@ -363,8 +474,27 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     ga.phase = 'opening';
     ga.t = 0;
     spawnBurst(ga.group.position);
+    spawnDoves(ga.group.position);
     chime();
     syncSpots();
+  };
+
+  const hitBauble = (raycaster: THREE.Raycaster): THREE.Group | null => {
+    const hits = raycaster.intersectObjects(
+      gifts.filter((ga) => ga.bauble.visible).map((ga) => ga.bauble),
+      true,
+    );
+    if (hits.length === 0) return null;
+    let node: THREE.Object3D | null = hits[0]!.object;
+    while (node && !node.userData.bauble) node = node.parent;
+    return (node as THREE.Group) ?? null;
+  };
+
+  const bounceBauble = (baubleGroup: THREE.Group): void => {
+    const ga = baubleToGa.get(baubleGroup);
+    if (!ga) return;
+    ga.bounceT = 0;
+    spawnBurst(baubleGroup.position);
   };
 
   const update = (elapsed: number, dt: number): void => {
@@ -422,7 +552,9 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.group.visible = false;
           ga.group.scale.setScalar(1);
           ga.group.position.y = 0;
-          ga.regenAt = elapsed + randRange(8, 14);
+          // the opened gift leaves its bauble on the snow
+          ga.bauble.visible = true;
+          ga.regenAt = elapsed + randRange(2.5, 5);
           syncSpots();
         }
       } else if (ga.phase === 'hidden') {
@@ -431,6 +563,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.t = 0;
           ga.group.visible = true;
           ga.group.scale.setScalar(0.01);
+          ga.bauble.visible = false;
           spawnBurst(ga.group.position);
           chime();
           syncSpots();
@@ -445,8 +578,40 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.group.rotation.y = 0;
         }
       }
+      // tapped bauble: hop, spin, sparkle
+      if (ga.bounceT >= 0) {
+        ga.bounceT += dt;
+        const bk = ga.bounceT / 0.6;
+        if (bk >= 1) {
+          ga.bounceT = -1;
+          ga.bauble.position.y = ga.baubleBaseY;
+          ga.bauble.rotation.y = 0;
+        } else {
+          ga.bauble.position.y =
+            ga.baubleBaseY + Math.sin(bk * Math.PI) * 0.22;
+          ga.bauble.rotation.y += 6 * dt;
+        }
+      }
+    }
+
+    // doves: flap out of the opened gift, settle to a glide, fade away
+    for (let i = doves.length - 1; i >= 0; i--) {
+      const dv = doves[i]!;
+      dv.t += dt;
+      dv.group.position.addScaledVector(dv.vel, dt);
+      dv.vel.y += (0.4 - dv.vel.y) * Math.min(1, dt * 1.5);
+      const flap = Math.sin(dv.t * 16) * 0.7;
+      dv.wings[0]!.rotation.z = 0.25 + flap;
+      dv.wings[1]!.rotation.z = -(0.25 + flap);
+      dv.group.rotation.y = Math.atan2(dv.vel.x, dv.vel.z);
+      if (dv.t > dv.life - 1) dv.mat.opacity = Math.max(0, dv.life - dv.t);
+      if (dv.t >= dv.life) {
+        group.remove(dv.group);
+        dv.mat.dispose();
+        doves.splice(i, 1);
+      }
     }
   };
 
-  return { group, giftSpots, update, open, hitGift };
+  return { group, giftSpots, update, open, hitGift, hitBauble, bounceBauble };
 }
