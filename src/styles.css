@@ -154,6 +154,42 @@ body {
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* Preview mode (?preview=1): clean frame for social link previews. */
+body.preview-mode .panel,
+body.preview-mode .restore-chip {
+  display: none;
+}
+
+.preview-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 9vh;
+  text-align: center;
+  background: radial-gradient(
+    ellipse at 50% 26%,
+    rgba(5, 8, 20, 0.5),
+    transparent 62%
+  );
+}
+
+.preview-title {
+  font: italic 700 clamp(44px, 9vw, 92px) Georgia, 'Times New Roman', serif;
+  color: #f3e7cd;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.6);
+}
+
+.preview-sub {
+  margin-top: 10px;
+  font: italic 600 clamp(18px, 3vw, 30px) Georgia, 'Times New Roman', serif;
+  color: #d8c8a6;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+}
+
 /* ---------- hidden-UI restore chip ---------- */
 
 .restore-chip {

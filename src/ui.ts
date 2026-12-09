@@ -123,6 +123,17 @@ export function buildUI(handlers: UIHandlers): void {
   // controls start hidden; the restore chip keeps them discoverable
   document.body.classList.add('ui-hidden');
 
+  // ?preview=1 renders a clean frame with a title card for social link previews
+  if (new URLSearchParams(window.location.search).has('preview')) {
+    document.body.classList.add('preview-mode');
+    const overlay = el('div', 'preview-overlay');
+    const title = el('div', 'preview-title', 'Merry Christmas');
+    const sub = el('div', 'preview-sub', 'Clay & Lucy · from Hazel');
+    overlay.appendChild(title);
+    overlay.appendChild(sub);
+    document.body.appendChild(overlay);
+  }
+
   const chip = el('button', 'restore-chip', 'Show controls');
   chip.addEventListener('click', () => {
     document.body.classList.remove('ui-hidden');
