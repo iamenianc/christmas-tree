@@ -103,6 +103,10 @@ function main(): void {
   // message engraved into the foreground snow over ~15 s
   const message = createSnowMessage(new THREE.Vector3(2.6, 0, 3.6), treeScene.camera);
   treeScene.scene.add(message.group);
+  // the preview card carries only the one greeting line: hide the snow writing
+  if (new URLSearchParams(window.location.search).has('preview')) {
+    message.group.visible = false;
+  }
 
   // gingerbread cottage out in the open snow field, lit from within
   const house = createGingerbreadHouse(
