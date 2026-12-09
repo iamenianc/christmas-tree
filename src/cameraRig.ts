@@ -12,8 +12,10 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'full',
     label: 'Full',
-    position: new THREE.Vector3(6.8, 3.6, 8.8),
-    target: new THREE.Vector3(0, 1.7, 0),
+    // pulled back and raised, aimed a little toward the snow message so the
+    // writing is viewed at a steeper angle (less foreshortened) and stays legible
+    position: new THREE.Vector3(8.0, 6.8, 10.8),
+    target: new THREE.Vector3(0.4, 1.2, 1.0),
   },
   {
     id: 'star',
@@ -55,7 +57,7 @@ const TRANSITION_SECONDS = 1.4;
 // Distance of the default preset from its target; the framing fit-scale is
 // expressed relative to it so portrait phones / narrow windows pull back
 // enough to keep the whole tree AND the snow message in frame.
-const BASE_DIST = 11.28;
+const BASE_DIST = 13.6; // |full preset position - target|
 const SCENE_WIDTH = 8.0; // metres of horizontal coverage we must guarantee
 const FOV_V = 46;
 
@@ -112,8 +114,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   // so the tree and the snow message come into frame together. Any pointer
   // down hands control back at the current pose.
   const INTRO_SECONDS = 5;
-  const INTRO_POS = new THREE.Vector3(1.2, 10.2, 3.4);
-  const INTRO_TARGET = new THREE.Vector3(0.6, 0.6, 1.4);
+  const INTRO_POS = new THREE.Vector3(2.2, 16, 6.5);
+  const INTRO_TARGET = new THREE.Vector3(0.8, 0.4, 1.6);
   camera.position.copy(INTRO_POS);
   controls.target.copy(INTRO_TARGET);
   const introEnd = scaledPreset(CAMERA_PRESETS[0]!);

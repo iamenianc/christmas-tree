@@ -178,7 +178,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   scene.fog = new THREE.Fog(MODES.dusk.sky, 14, MODES.dusk.fog);
 
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
-  camera.position.set(6.8, 3.6, 8.8);
+  camera.position.set(8.0, 6.8, 10.8);
 
   // environment for reflective ornaments
   const pmrem = new THREE.PMREMGenerator(renderer);
