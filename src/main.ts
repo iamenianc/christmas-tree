@@ -96,6 +96,11 @@ function main(): void {
   };
   treeScene.renderer.setAnimationLoop(frame);
 
+  // perf probe: ?perf=1 exposes the scene for renderer.info measurements
+  if (new URLSearchParams(window.location.search).has('perf')) {
+    (window as unknown as Record<string, unknown>).__perf = treeScene;
+  }
+
   const resize = (): void => {
     treeScene.resize(window.innerWidth, window.innerHeight);
     // orientation / platform changes re-frame the scene until the user takes over

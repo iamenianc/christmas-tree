@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, type TreeBuild } from './tree';
 
 export interface DecorBuild {
@@ -55,38 +56,43 @@ function makeGift(
 ): THREE.Group {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: body, roughness: 0.42, metalness: 0.08 });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
-  box.position.y = h / 2;
-  g.add(box);
+  const boxGeo = new THREE.BoxGeometry(w, h, d);
+  boxGeo.translate(0, h / 2, 0);
+  g.add(new THREE.Mesh(boxGeo, bodyMat));
 
   const ribbonMat = new THREE.MeshStandardMaterial({
     color: ribbon,
     roughness: 0.3,
     metalness: 0.35,
   });
-  const stripA = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, h + 0.02, d + 0.02), ribbonMat);
-  stripA.position.y = h / 2;
-  g.add(stripA);
-  const stripB = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, d * 0.16), ribbonMat);
-  stripB.position.y = h / 2;
-  g.add(stripB);
-
-  const bowMat = ribbonMat;
-  const loopGeo = new THREE.TorusGeometry(Math.min(w, d) * 0.16, Math.min(w, d) * 0.05, 8, 16);
-  const loopA = new THREE.Mesh(loopGeo, bowMat);
-  loopA.position.set(-Math.min(w, d) * 0.14, h + 0.02, 0);
-  loopA.rotation.set(Math.PI / 2.4, 0.4, 0);
-  g.add(loopA);
-  const loopB = new THREE.Mesh(loopGeo, bowMat);
-  loopB.position.set(Math.min(w, d) * 0.14, h + 0.02, 0);
-  loopB.rotation.set(Math.PI / 2.4, -0.4, 0);
-  g.add(loopB);
-  const knot = new THREE.Mesh(
-    new THREE.SphereGeometry(Math.min(w, d) * 0.07, 10, 8),
-    bowMat,
-  );
-  knot.position.y = h + 0.02;
-  g.add(knot);
+  // every ribbon part shares ribbonMat, so bake their transforms into one
+  // merged geometry: identical look, one draw call instead of five per gift
+  const ribbonParts: THREE.BufferGeometry[] = [];
+  const stripA = new THREE.BoxGeometry(w * 0.16, h + 0.02, d + 0.02);
+  stripA.translate(0, h / 2, 0);
+  ribbonParts.push(stripA);
+  const stripB = new THREE.BoxGeometry(w + 0.02, h + 0.02, d * 0.16);
+  stripB.translate(0, h / 2, 0);
+  ribbonParts.push(stripB);
+  const minWD = Math.min(w, d);
+  for (const side of [-1, 1]) {
+    const loop = new THREE.TorusGeometry(minWD * 0.16, minWD * 0.05, 8, 16);
+    loop.applyMatrix4(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(side * minWD * 0.14, h + 0.02, 0),
+        new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(Math.PI / 2.4, -side * 0.4, 0),
+        ),
+        new THREE.Vector3(1, 1, 1),
+      ),
+    );
+    ribbonParts.push(loop);
+  }
+  const knot = new THREE.SphereGeometry(minWD * 0.07, 10, 8);
+  knot.translate(0, h + 0.02, 0);
+  ribbonParts.push(knot);
+  const ribbonGeo = mergeGeometries(ribbonParts);
+  if (ribbonGeo) g.add(new THREE.Mesh(ribbonGeo, ribbonMat));
 
   g.rotation.y = rand() * Math.PI * 2;
   return g;
