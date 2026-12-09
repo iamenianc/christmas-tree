@@ -4,6 +4,7 @@ import { buildTree } from './tree';
 import { buildDecorations } from './decor';
 import { createDog } from './dog';
 import { createSnow } from './snow';
+import { createSnowMessage } from './message';
 import { createCameraRig } from './cameraRig';
 import { buildUI } from './ui';
 
@@ -42,6 +43,10 @@ function main(): void {
   const snow = createSnow(tree.radiusAt);
   treeScene.scene.add(snow.points);
 
+  // message engraved into the foreground snow over ~15 s
+  const message = createSnowMessage(new THREE.Vector3(2.6, 0, 3.6), treeScene.camera);
+  treeScene.scene.add(message.group);
+
   const rig = createCameraRig(treeScene.camera, canvas);
 
   let elapsed = 0;
@@ -62,6 +67,7 @@ function main(): void {
     decor.update(elapsed, wallDt);
     dog.update(wallDt, elapsed);
     snow.update(wallDt, elapsed);
+    message.update();
     // camera transitions run on wall-clock time so slow frames still land on target
     rig.update(rawDt, elapsed);
     treeScene.render();

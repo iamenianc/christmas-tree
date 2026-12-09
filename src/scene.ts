@@ -99,7 +99,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   scene.fog = new THREE.Fog(MODES.dusk.sky, 14, MODES.dusk.fog);
 
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 140);
-  camera.position.set(6.4, 3.4, 8.2);
+  camera.position.set(6.8, 3.6, 8.8);
 
   // environment for reflective ornaments
   const pmrem = new THREE.PMREMGenerator(renderer);
