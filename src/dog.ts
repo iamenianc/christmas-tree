@@ -173,9 +173,10 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   group.add(ring);
 
   // ---- behavior state machine ----
-  // outside the outermost gift footprint so the dog never runs through boxes
-  const ANNULUS_IN = 3.4;
-  const ANNULUS_OUT = 5.2;
+  // outside the gift footprint AND outside the snow-message band (3.2-5.8),
+  // so the dog never runs over or stands on the written message
+  const ANNULUS_IN = 6.4;
+  const ANNULUS_OUT = 8.0;
   const RUN_SPEED = 2.1;
   const WALK_SPEED = 1.3;
 

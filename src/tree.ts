@@ -58,11 +58,11 @@ export function buildTree(): TreeBuild {
   // Lambert, not Standard: foliage covers most of the screen and the cheap
   // shader keeps low-end/software GPUs smooth with no visible difference here.
   const foliageMat = new THREE.MeshLambertMaterial({
-    color: 0x0f3a24,
+    color: 0x0d3320,
     flatShading: true,
   });
   for (const tier of tiers) {
-    const geo = new THREE.ConeGeometry(tier.radius, tier.height, 14, 5);
+    const geo = new THREE.ConeGeometry(tier.radius, tier.height, 18, 7);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
@@ -94,8 +94,10 @@ export function buildTree(): TreeBuild {
   }
 
   // branch tufts: instanced cones hugging each tier surface, tips outward-down
-  const tuftGeo = new THREE.ConeGeometry(0.15, 0.62, 5);
-  tuftGeo.translate(0, 0.31, 0);
+  // short, wide needle clumps hugging the tier, not long dangling spikes
+  const tuftGeo = new THREE.ConeGeometry(0.19, 0.42, 5);
+  tuftGeo.translate(0, 0.21, 0);
+  tuftGeo.scale(0.55, 1, 1);
   const tuftMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     flatShading: true,
@@ -103,11 +105,11 @@ export function buildTree(): TreeBuild {
   const tuftSlots: Array<{ y: number; angle: number; ringR: number; scale: number; shade: number }> = [];
   for (let ti = 0; ti < tiers.length; ti++) {
     const tier = tiers[ti]!;
-    const rings = 5;
+    const rings = 7;
     for (let r = 0; r < rings; r++) {
-      const y = tier.yBase + 0.1 + (r / (rings - 1)) * (tier.height * 0.72);
+      const y = tier.yBase + 0.08 + (r / (rings - 1)) * (tier.height * 0.76);
       const ringR = radiusAt(y);
-      const count = Math.max(8, Math.round(ringR * 9));
+      const count = Math.max(10, Math.round(ringR * 12));
       for (let c = 0; c < count; c++) {
         const angle = (c / count) * Math.PI * 2 + rand() * 0.5 + ti * 0.7;
         tuftSlots.push({
@@ -130,7 +132,7 @@ export function buildTree(): TreeBuild {
   const color = new THREE.Color();
   tuftSlots.forEach((slot, i) => {
     posV.set(Math.cos(slot.angle) * slot.ringR, slot.y, Math.sin(slot.angle) * slot.ringR);
-    dir.set(Math.cos(slot.angle) * 0.7, -0.75, Math.sin(slot.angle) * 0.7).normalize();
+    dir.set(Math.cos(slot.angle) * 0.75, -0.62, Math.sin(slot.angle) * 0.75).normalize();
     q.setFromUnitVectors(up, dir);
     scl.setScalar(slot.scale);
     m.compose(posV, q, scl);

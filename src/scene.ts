@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mulberry32 } from './tree';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -116,14 +117,45 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
 
   scene.add(makeStarField());
 
-  // snowy ground
+  // snowy ground with faint speckle so the big field isn't blank plastic
+  const srnd = mulberry32(77);
+  const speckle = document.createElement('canvas');
+  speckle.width = 256;
+  speckle.height = 256;
+  const sctx = speckle.getContext('2d')!;
+  sctx.fillStyle = '#ffffff';
+  sctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    const g = 232 + Math.floor(srnd() * 22);
+    sctx.fillStyle = `rgb(${g},${g + 6},${g + 14})`;
+    sctx.fillRect(Math.floor(srnd() * 256), Math.floor(srnd() * 256), 2, 2);
+  }
+  const speckleTex = new THREE.CanvasTexture(speckle);
+  speckleTex.wrapS = THREE.RepeatWrapping;
+  speckleTex.wrapT = THREE.RepeatWrapping;
+  speckleTex.repeat.set(10, 10);
+  speckleTex.colorSpace = THREE.SRGBColorSpace;
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(26, 48),
-    new THREE.MeshLambertMaterial({ color: 0xdfe9f6 }),
+    new THREE.MeshLambertMaterial({ color: 0xdfe9f6, map: speckleTex }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = 0;
   scene.add(ground);
+
+  // drifts: low snow mounds outside the dog ring (8 m) breaking the flat field
+  const driftMat = new THREE.MeshLambertMaterial({ color: 0xe9f2fc });
+  for (let i = 0; i < 10; i++) {
+    const a = srnd() * Math.PI * 2;
+    const r = 9 + srnd() * 9;
+    const drift = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9 + srnd() * 1.2, 12, 8),
+      driftMat,
+    );
+    drift.scale.y = 0.22;
+    drift.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    scene.add(drift);
+  }
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
