@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceY } from './planet';
 import bark1Url from './assets/barks/bark1.ogg';
 import bark2Url from './assets/barks/bark2.ogg';
@@ -70,11 +71,49 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   shoulders.position.set(0, 0.01, 0.17);
   shoulders.scale.set(0.95, 0.95, 1.0);
   torso.add(shoulders);
-  // cream chest patch: a shallow cap on the shoulder front, a marking not a ball
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), tanMat);
-  chest.scale.set(0.85, 0.65, 0.4);
-  chest.position.set(0, -0.03, 0.25);
-  torso.add(chest);
+  // curly-fur coat: small seeded puffs half-embedded in the body surface so
+  // the silhouette scallops like a fur coat instead of carrying a few big
+  // discrete blobs. Merged into one mesh: same look, one draw call.
+  let seed = 20261225;
+  const prand = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  // body capsule: radius 0.11, cylinder half-length 0.15
+  const surfR = (z: number): number => {
+    const dz = Math.max(0, Math.abs(z) - 0.15);
+    return Math.sqrt(Math.max(0.0001, 0.11 * 0.11 - dz * dz));
+  };
+  const coatGeos: THREE.BufferGeometry[] = [];
+  const creamGeos: THREE.BufferGeometry[] = [];
+  // shallow cream chest cap, merged with the cream chest puffs
+  const cap = new THREE.SphereGeometry(0.08, 12, 10);
+  cap.scale(0.85, 0.65, 0.4);
+  cap.translate(0, -0.03, 0.25);
+  creamGeos.push(cap);
+  for (let z = -0.24; z <= 0.24; z += 0.055) {
+    const count = 5;
+    const a0 = prand() * Math.PI * 2;
+    for (let k = 0; k < count; k++) {
+      const a = a0 + (k / count) * Math.PI * 2 + (prand() - 0.5) * 0.6;
+      const sy = Math.sin(a);
+      if (sy < -0.75) continue; // keep the leg/hip zone clean
+      const r = 0.026 + prand() * 0.016;
+      const d = surfR(z) - r * 0.45; // half-embedded: rounded clumps, not balls
+      const puff = new THREE.SphereGeometry(r, 7, 6);
+      puff.translate(Math.cos(a) * d, sy * d, z);
+      // lower-front quadrant reads as the cream chest marking
+      if (sy < -0.1 && z > 0.02) creamGeos.push(puff);
+      else coatGeos.push(puff);
+    }
+  }
+  const coatMesh = new THREE.Mesh(
+    mergeGeometries(coatGeos, false)!,
+    new THREE.MeshLambertMaterial({ color: BROWN, flatShading: true }),
+  );
+  torso.add(coatMesh);
+  const creamMesh = new THREE.Mesh(mergeGeometries(creamGeos, false)!, tanMat);
+  torso.add(creamMesh);
   // neck bridging torso and head so the head isn't stacked on the body
   const neck = furPuff(0.06, BROWN);
   neck.position.set(0, 0.05, 0.16);
