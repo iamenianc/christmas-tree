@@ -91,12 +91,6 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   };
   const coatGeos: THREE.BufferGeometry[] = [];
   const creamGeos: THREE.BufferGeometry[] = [];
-  // shallow cream chest cap, merged with the cream chest puffs
-  // shallower than before: the old cap overhung the coat as a ridge
-  const cap = new THREE.SphereGeometry(0.08, 12, 10);
-  cap.scale(0.8, 0.6, 0.32);
-  cap.translate(0, -0.03, 0.24);
-  creamGeos.push(cap);
   // Tufted fur: puffs placed in overlapping clumps along the upper back,
   // shoulders and hips — plus a left-flank cluster so the spine silhouette
   // holds up from every angle. Clump members sit close enough that their
@@ -142,17 +136,12 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   addTuft(0.05, TOP + 1.0, 0.9);
   addTuft(-0.12, TOP + 1.1, 1.0);
   addTuft(-0.04, TOP - 1.2, 1.0);
-  // cream chest: one dense overlapping cluster, not scattered spots
-  for (let i = 0; i < 8; i++) {
-    const z = 0.14 + prand() * 0.14;
-    const a = -Math.PI / 2 + (prand() - 0.5) * 1.7; // downward-front quadrant
-    const r = 0.035 + prand() * 0.022;
-    const d = surfR(z) - r * 0.5;
-    const puff = new THREE.SphereGeometry(r, 8, 7);
-    puff.scale(1, 1, 1.4);
-    puff.translate(Math.cos(a) * d, Math.sin(a) * d, z);
-    creamGeos.push(puff);
-  }
+  // cream chest bib: one flattened patch hugging the chest curve. A cluster
+  // of round puffs here read as protruding spheres from side angles.
+  const bib = new THREE.SphereGeometry(0.09, 12, 10);
+  bib.scale(1.0, 0.85, 0.28); // wide, tall, thin — hugs the chest
+  bib.translate(0, -0.05, 0.245);
+  creamGeos.push(bib);
   const coatMesh = new THREE.Mesh(
     mergeGeometries(coatGeos, false)!,
     // vertex colors carry the per-tuft tints; material color stays white
