@@ -5,7 +5,7 @@ export interface Dog {
   update(dt: number, elapsed: number): void;
   bark(): void;
   isBarking(): boolean;
-  hitTest(raycaster: THREE.Raycaster): boolean;
+  hitTest(raycaster: THREE.Raycaster): number | null;
 }
 
 type State = 'run' | 'sit' | 'lie' | 'walk-gift' | 'sniff' | 'bow' | 'bark';
@@ -399,8 +399,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     }
   };
 
-  const hitTest = (raycaster: THREE.Raycaster): boolean => {
-    return raycaster.intersectObject(group, true).length > 0;
+  const hitTest = (raycaster: THREE.Raycaster): number | null => {
+    const hits = raycaster.intersectObject(group, true);
+    return hits.length > 0 ? hits[0]!.distance : null;
   };
 
   return { group, update, bark, isBarking: () => ring.visible, hitTest };

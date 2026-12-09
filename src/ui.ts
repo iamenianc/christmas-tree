@@ -120,6 +120,9 @@ export function buildUI(handlers: UIHandlers): void {
 
   document.body.appendChild(panel);
 
+  // controls start hidden; the restore chip keeps them discoverable
+  document.body.classList.add('ui-hidden');
+
   const chip = el('button', 'restore-chip', 'Show controls');
   chip.addEventListener('click', () => {
     document.body.classList.remove('ui-hidden');

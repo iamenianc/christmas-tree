@@ -4,7 +4,9 @@ import { mulberry32, type TreeBuild } from './tree';
 export interface DecorBuild {
   group: THREE.Group;
   giftSpots: THREE.Vector3[];
-  update(elapsed: number): void;
+  update(elapsed: number, dt: number): void;
+  open(gift: THREE.Group): void;
+  hitGift(raycaster: THREE.Raycaster): { group: THREE.Group; dist: number } | null;
 }
 
 const ORNAMENT_COLORS = [0xc8102e, 0xe6b31e, 0xc9ccd6, 0x1e3a8a, 0xf3ead8, 0x8a1f3d];
@@ -242,6 +244,83 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     [0x7c2d92, 0xe6b31e],
     [0xb45309, 0x14432a],
   ];
+  // ---- magical gift open/regen ----
+  const randRange = (a: number, b: number): number => a + rand() * (b - a);
+  let chimeCtx: AudioContext | null = null;
+  const chime = (): void => {
+    try {
+      chimeCtx ??= new AudioContext();
+      if (chimeCtx.state === 'suspended') void chimeCtx.resume();
+      const ctx = chimeCtx;
+      const notes: Array<[number, number]> = [
+        [1567, 0],
+        [2093, 0.09],
+        [2637, 0.18],
+      ];
+      for (const [freq, delay] of notes) {
+        const t0 = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.55);
+      }
+    } catch {
+      // audio unavailable — the visuals carry the magic
+    }
+  };
+
+  interface Burst {
+    points: THREE.Points;
+    vels: Float32Array;
+    light: THREE.PointLight;
+    t: number;
+  }
+  const bursts: Burst[] = [];
+  const spawnBurst = (pos: THREE.Vector3): void => {
+    const n = 36;
+    const positions = new Float32Array(n * 3);
+    const vels = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      positions[i * 3] = pos.x;
+      positions[i * 3 + 1] = pos.y + 0.2;
+      positions[i * 3 + 2] = pos.z;
+      const a = randRange(0, Math.PI * 2);
+      vels[i * 3] = Math.cos(a) * randRange(0.2, 0.9);
+      vels[i * 3 + 1] = randRange(0.6, 1.8);
+      vels[i * 3 + 2] = Math.sin(a) * randRange(0.2, 0.9);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xfff0b0,
+      size: 0.12,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    const light = new THREE.PointLight(0xffd98a, 6, 4, 2);
+    light.position.set(pos.x, pos.y + 0.4, pos.z);
+    group.add(points);
+    group.add(light);
+    bursts.push({ points, vels, light, t: 0 });
+  };
+
+  interface GiftAnim {
+    group: THREE.Group;
+    phase: 'idle' | 'opening' | 'hidden' | 'regen';
+    t: number;
+    regenAt: number;
+  }
+  const gifts: GiftAnim[] = [];
   const giftSpots: THREE.Vector3[] = [];
   for (let i = 0; i < 9; i++) {
     // alternating rings + tight jitter so neighbour gifts never intersect
@@ -254,10 +333,41 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const gift = makeGift(rand, w, h, d, body, ribbon);
     gift.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
     group.add(gift);
-    giftSpots.push(gift.position.clone());
+    gifts.push({ group: gift, phase: 'idle', t: 0, regenAt: 0 });
   }
+  const syncSpots = (): void => {
+    giftSpots.length = 0;
+    for (const ga of gifts) {
+      if (ga.phase !== 'hidden') giftSpots.push(ga.group.position.clone());
+    }
+  };
+  syncSpots();
 
-  const update = (elapsed: number): void => {
+  const animOf = (g: THREE.Group): GiftAnim | undefined =>
+    gifts.find((ga) => ga.group === g);
+
+  const hitGift = (
+    raycaster: THREE.Raycaster,
+  ): { group: THREE.Group; dist: number } | null => {
+    const targets = gifts.filter((ga) => ga.phase !== 'hidden').map((ga) => ga.group);
+    const hits = raycaster.intersectObjects(targets, true);
+    if (hits.length === 0) return null;
+    let node: THREE.Object3D | null = hits[0]!.object;
+    while (node && !gifts.some((ga) => ga.group === node)) node = node.parent;
+    return node ? { group: node as THREE.Group, dist: hits[0]!.distance } : null;
+  };
+
+  const open = (giftGroup: THREE.Group): void => {
+    const ga = animOf(giftGroup);
+    if (!ga || ga.phase !== 'idle') return;
+    ga.phase = 'opening';
+    ga.t = 0;
+    spawnBurst(ga.group.position);
+    chime();
+    syncSpots();
+  };
+
+  const update = (elapsed: number, dt: number): void => {
     // organic twinkle per bulb
     for (let i = 0; i < lightSlots.length; i++) {
       const slot = lightSlots[i]!;
@@ -270,7 +380,73 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const breathe = 1.25 + Math.sin(elapsed * 1.7) * 0.08;
     glow.scale.setScalar(breathe);
     starLight.intensity = 8 + Math.sin(elapsed * 1.7) * 1.6;
+
+    // sparkle bursts + flash lights
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i]!;
+      b.t += dt;
+      const attr = b.points.geometry.attributes.position as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      for (let p = 0; p < arr.length / 3; p++) {
+        arr[p * 3]! += b.vels[p * 3]! * dt;
+        arr[p * 3 + 1]! += b.vels[p * 3 + 1]! * dt;
+        arr[p * 3 + 2]! += b.vels[p * 3 + 2]! * dt;
+        b.vels[p * 3 + 1]! -= 1.6 * dt;
+      }
+      attr.needsUpdate = true;
+      (b.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - b.t / 1.0);
+      b.light.intensity = Math.max(0, 6 * (1 - b.t / 0.8));
+      if (b.t > 1.0) {
+        group.remove(b.points);
+        group.remove(b.light);
+        b.points.geometry.dispose();
+        (b.points.material as THREE.PointsMaterial).dispose();
+        bursts.splice(i, 1);
+      }
+    }
+
+    // gift open / hide / regenerate cycles
+    const easeOutBack = (x: number): number => {
+      const c1 = 1.70158;
+      return 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    };
+    for (const ga of gifts) {
+      if (ga.phase === 'opening') {
+        ga.t += dt;
+        const k = Math.min(1, ga.t / 0.9);
+        ga.group.rotation.y += 6 * dt;
+        ga.group.position.y = Math.sin(k * Math.PI) * 0.12;
+        ga.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.15);
+        if (ga.t >= 0.9) {
+          ga.phase = 'hidden';
+          ga.group.visible = false;
+          ga.group.scale.setScalar(1);
+          ga.group.position.y = 0;
+          ga.regenAt = elapsed + randRange(8, 14);
+          syncSpots();
+        }
+      } else if (ga.phase === 'hidden') {
+        if (elapsed >= ga.regenAt) {
+          ga.phase = 'regen';
+          ga.t = 0;
+          ga.group.visible = true;
+          ga.group.scale.setScalar(0.01);
+          spawnBurst(ga.group.position);
+          chime();
+          syncSpots();
+        }
+      } else if (ga.phase === 'regen') {
+        ga.t += dt;
+        const k = Math.min(1, ga.t / 0.7);
+        ga.group.scale.setScalar(Math.max(0.01, easeOutBack(k)));
+        if (ga.t >= 0.7) {
+          ga.phase = 'idle';
+          ga.group.scale.setScalar(1);
+          ga.group.rotation.y = 0;
+        }
+      }
+    }
   };
 
-  return { group, giftSpots, update };
+  return { group, giftSpots, update, open, hitGift };
 }

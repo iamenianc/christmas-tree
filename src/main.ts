@@ -54,12 +54,14 @@ function main(): void {
   const frame = (): void => {
     const now = performance.now();
     const rawDt = (now - lastTime) / 1000;
-    const dt = Math.min(rawDt, 0.05);
+    // wall-clock step (capped for tab-return spikes): behavior timers, particles
+    // and snow must land on schedule even when frames are seconds apart
+    const wallDt = Math.min(rawDt, 0.5);
     lastTime = now;
-    elapsed += dt;
-    decor.update(elapsed);
-    dog.update(Math.min(rawDt, 0.5), elapsed);
-    snow.update(dt, elapsed);
+    elapsed += wallDt;
+    decor.update(elapsed, wallDt);
+    dog.update(wallDt, elapsed);
+    snow.update(wallDt, elapsed);
     // camera transitions run on wall-clock time so slow frames still land on target
     rig.update(rawDt, elapsed);
     treeScene.render();
@@ -110,7 +112,11 @@ function main(): void {
       ),
       treeScene.camera,
     );
-    if (dog.hitTest(raycaster)) dog.bark();
+    // nearest tap wins: dog barks, gift opens with the magic animation
+    const dogDist = dog.hitTest(raycaster);
+    const gift = decor.hitGift(raycaster);
+    if (gift && (dogDist === null || gift.dist < dogDist)) decor.open(gift.group);
+    else if (dogDist !== null) dog.bark();
   });
 
   buildUI({
