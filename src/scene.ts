@@ -178,7 +178,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   scene.add(ambient);
   const moon = new THREE.DirectionalLight(0xa9bcff, MODES.dusk.moon);
   // aligned with the visible moon so highlights read as moonlight
-  moon.position.set(-26, 8, -21);
+  moon.position.set(-26, 12, -21);
   scene.add(moon);
 
   scene.add(makeStarField());
@@ -186,7 +186,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   // moon on the view axis of the default camera, with its halo
   const moonBody = makeMoon();
   // offset laterally so the tree top doesn't eclipse it from the default view
-  moonBody.position.set(-38, 10, -30);
+  moonBody.position.set(-38, 15, -30);
   scene.add(moonBody);
 
   // snowy ground with faint speckle so the big field isn't blank plastic
