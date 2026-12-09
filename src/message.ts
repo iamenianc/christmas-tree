@@ -5,7 +5,41 @@ export interface SnowMessage {
   update(): void;
 }
 
-const LINES = ['Merry Christmas Clay and Lucy!', 'From Hazel'];
+/** Recipient names come from the URL: each path segment is a name and '-' /
+ *  '_' / '+' inside a segment split its words; ?to= overrides both. */
+export function recipientNames(): string[] {
+  let source = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  const override = params.get('to') ?? params.get('names');
+  if (override !== null && override.trim() !== '') source = override;
+  const words: string[] = [];
+  for (const seg of source.split('/')) {
+    let decoded = seg;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      /* keep raw segment if it contains stray escapes */
+    }
+    for (const part of decoded.split(/[-_+]+/)) {
+      const w = part.trim();
+      if (w) words.push(w.charAt(0).toUpperCase() + w.slice(1));
+    }
+  }
+  return words.slice(0, 6);
+}
+
+export function joinNames(names: string[]): string {
+  if (names.length === 0) return 'everyone';
+  if (names.length === 1) return names[0]!;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
+}
+
+// signature is fixed; only the recipients customise
+export function messageLines(): [string, string] {
+  return [`Merry Christmas ${joinNames(recipientNames())}!`, 'From Hazel the Dog'];
+}
+
+const LINES = messageLines();
 const WRITE_SECONDS = 15;
 const CANVAS_W = 1500;
 const CANVAS_H = 600;
@@ -108,6 +142,43 @@ const GLYPHS: Record<string, { w: number; strokes: number[][][] }> = {
     ],
   },
   '!': { w: 0.26, strokes: [[[0.18, 0.1], [0.2, 0.7]], [[0.22, 0.94], [0.24, 0.98]]] },
+  // --- extended lowercase so arbitrary names can be spelled out ---
+  b: { w: 0.56, strokes: [[[0.12, 0.05], [0.16, 0.95]], [[0.14, 0.62], [0.4, 0.42], [0.52, 0.62], [0.4, 0.95], [0.16, 0.9]]] },
+  f: { w: 0.42, strokes: [[[0.5, 0.15], [0.3, 0.05], [0.18, 0.2], [0.16, 0.95]], [[0.02, 0.5], [0.4, 0.48]]] },
+  g: { w: 0.56, strokes: [[[0.45, 0.5], [0.2, 0.42], [0.08, 0.6], [0.2, 0.9], [0.45, 0.85], [0.5, 0.6]], [[0.5, 0.45], [0.52, 1.08], [0.3, 1.3], [0.14, 1.2]]] },
+  j: { w: 0.34, strokes: [[[0.22, 0.42], [0.26, 1.0], [0.12, 1.28], [0.02, 1.22]], [[0.24, 0.2], [0.28, 0.15]]] },
+  k: { w: 0.56, strokes: [[[0.12, 0.05], [0.16, 0.95]], [[0.44, 0.45], [0.16, 0.62], [0.42, 0.95]]] },
+  p: { w: 0.56, strokes: [[[0.14, 0.42], [0.16, 1.28]], [[0.16, 0.5], [0.4, 0.42], [0.52, 0.6], [0.4, 0.92], [0.16, 0.88]]] },
+  q: { w: 0.56, strokes: [[[0.45, 0.5], [0.2, 0.42], [0.08, 0.6], [0.2, 0.9], [0.45, 0.85], [0.5, 0.6]], [[0.5, 0.45], [0.52, 1.28]]] },
+  v: { w: 0.56, strokes: [[[0.08, 0.42], [0.28, 0.95], [0.48, 0.42]]] },
+  w: { w: 0.66, strokes: [[[0.06, 0.42], [0.2, 0.95], [0.33, 0.5], [0.46, 0.95], [0.6, 0.42]]] },
+  x: { w: 0.54, strokes: [[[0.1, 0.45], [0.46, 0.95]], [[0.46, 0.45], [0.1, 0.95]]] },
+  // --- extended uppercase ---
+  A: { w: 0.6, strokes: [[[0.05, 0.95], [0.3, 0.05], [0.55, 0.95]], [[0.14, 0.6], [0.46, 0.58]]] },
+  B: { w: 0.56, strokes: [[[0.12, 0.05], [0.14, 0.95]], [[0.13, 0.08], [0.42, 0.12], [0.4, 0.45], [0.14, 0.48]], [[0.14, 0.48], [0.46, 0.52], [0.44, 0.9], [0.13, 0.92]]] },
+  D: { w: 0.58, strokes: [[[0.12, 0.05], [0.14, 0.95]], [[0.13, 0.07], [0.42, 0.18], [0.48, 0.5], [0.4, 0.85], [0.14, 0.93]]] },
+  E: { w: 0.5, strokes: [[[0.45, 0.08], [0.14, 0.06], [0.15, 0.95], [0.46, 0.92]], [[0.15, 0.5], [0.38, 0.48]]] },
+  G: { w: 0.6, strokes: [[[0.55, 0.22], [0.28, 0.08], [0.08, 0.35], [0.06, 0.66], [0.26, 0.95], [0.52, 0.9]], [[0.52, 0.9], [0.54, 0.6], [0.36, 0.58]]] },
+  I: { w: 0.3, strokes: [[[0.2, 0.05], [0.22, 0.95]]] },
+  J: { w: 0.5, strokes: [[[0.4, 0.05], [0.42, 0.7], [0.28, 0.95], [0.12, 0.88]]] },
+  K: { w: 0.58, strokes: [[[0.12, 0.05], [0.14, 0.95]], [[0.48, 0.05], [0.15, 0.52]], [[0.2, 0.48], [0.5, 0.95]]] },
+  N: { w: 0.6, strokes: [[[0.1, 0.95], [0.12, 0.05], [0.48, 0.95], [0.5, 0.05]]] },
+  O: { w: 0.6, strokes: [[[0.3, 0.05], [0.08, 0.3], [0.06, 0.7], [0.3, 0.95], [0.5, 0.7], [0.52, 0.3], [0.3, 0.05]]] },
+  P: { w: 0.54, strokes: [[[0.12, 0.05], [0.14, 0.95]], [[0.13, 0.07], [0.44, 0.12], [0.44, 0.45], [0.14, 0.5]]] },
+  Q: { w: 0.6, strokes: [[[0.3, 0.05], [0.08, 0.3], [0.06, 0.7], [0.3, 0.95], [0.5, 0.7], [0.52, 0.3], [0.3, 0.05]], [[0.36, 0.78], [0.56, 1.02]]] },
+  R: { w: 0.56, strokes: [[[0.12, 0.05], [0.14, 0.95]], [[0.13, 0.07], [0.44, 0.12], [0.44, 0.45], [0.14, 0.5]], [[0.2, 0.5], [0.5, 0.95]]] },
+  S: { w: 0.52, strokes: [[[0.48, 0.15], [0.24, 0.05], [0.08, 0.2], [0.2, 0.45], [0.4, 0.55], [0.48, 0.75], [0.3, 0.95], [0.08, 0.88]]] },
+  T: { w: 0.56, strokes: [[[0.06, 0.08], [0.54, 0.06]], [[0.3, 0.07], [0.32, 0.95]]] },
+  U: { w: 0.6, strokes: [[[0.1, 0.05], [0.12, 0.7], [0.3, 0.95], [0.48, 0.7], [0.5, 0.05]]] },
+  V: { w: 0.58, strokes: [[[0.08, 0.05], [0.3, 0.95], [0.52, 0.05]]] },
+  W: { w: 0.68, strokes: [[[0.04, 0.05], [0.18, 0.95], [0.32, 0.3], [0.46, 0.95], [0.6, 0.05]]] },
+  X: { w: 0.56, strokes: [[[0.08, 0.05], [0.5, 0.95]], [[0.5, 0.05], [0.08, 0.95]]] },
+  Y: { w: 0.56, strokes: [[[0.08, 0.05], [0.3, 0.5], [0.52, 0.05]], [[0.3, 0.5], [0.32, 0.95]]] },
+  Z: { w: 0.54, strokes: [[[0.1, 0.08], [0.5, 0.06], [0.12, 0.9], [0.52, 0.88]]] },
+  // --- light punctuation names may carry ---
+  "'": { w: 0.2, strokes: [[[0.2, 0.2], [0.16, 0.34]]] },
+  ',': { w: 0.22, strokes: [[[0.2, 0.78], [0.14, 0.95]]] },
+  '.': { w: 0.22, strokes: [[[0.18, 0.92], [0.2, 0.96]]] },
 };
 const SPACE_W = 0.3;
 

@@ -1,4 +1,5 @@
 import { CAMERA_PRESETS } from './cameraRig';
+import { joinNames, recipientNames } from './message';
 import type { LightingMode } from './scene';
 
 export interface UIHandlers {
@@ -128,7 +129,11 @@ export function buildUI(handlers: UIHandlers): void {
     document.body.classList.add('preview-mode');
     const overlay = el('div', 'preview-overlay');
     const title = el('div', 'preview-title', 'Merry Christmas');
-    const sub = el('div', 'preview-sub', 'Clay & Lucy · from Hazel');
+    const sub = el(
+      'div',
+      'preview-sub',
+      `${joinNames(recipientNames())} · from Hazel the Dog`,
+    );
     overlay.appendChild(title);
     overlay.appendChild(sub);
     document.body.appendChild(overlay);
