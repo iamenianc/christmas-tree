@@ -40,6 +40,7 @@ npm run preview    # serve the production bundle
 | `src/scene.ts` | renderer, lights, fog, bloom composer, lighting modes |
 | `src/tree.ts` | procedural foliage tiers + branch tufts |
 | `src/decor.ts` | ornaments, garland, lights, star, gifts |
+| `src/dog.ts` | procedural cavoodle: run/sit/lie/sniff behaviors, tap-to-bark |
 | `src/snow.ts` | falling snow particles |
 | `src/cameraRig.ts` | orbit controls, idle drift, presets, auto-orbit |
 | `src/ui.ts` | collapsible control panel |

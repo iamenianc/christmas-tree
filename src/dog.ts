@@ -1,0 +1,316 @@
+import * as THREE from 'three';
+
+export interface Dog {
+  group: THREE.Group;
+  update(dt: number, elapsed: number): void;
+  bark(): void;
+  isBarking(): boolean;
+  hitTest(raycaster: THREE.Raycaster): boolean;
+}
+
+type State = 'run' | 'sit' | 'lie' | 'walk-gift' | 'sniff' | 'bark';
+
+const BROWN = 0x8a5a33;
+const DARK_BROWN = 0x6b4423;
+const TAN = 0xc9a06a;
+
+function furPuff(radius: number, color: number): THREE.Mesh {
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 10, 8),
+    new THREE.MeshLambertMaterial({ color, flatShading: true }),
+  );
+}
+
+export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog {
+  const group = new THREE.Group();
+
+  const bodyMat = new THREE.MeshLambertMaterial({ color: BROWN });
+  const tanMat = new THREE.MeshLambertMaterial({ color: TAN });
+  const darkMat = new THREE.MeshLambertMaterial({ color: DARK_BROWN });
+
+  // torso: capsule along Z plus curly-fur puffs for the cavoodle cut
+  const torso = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.2, 6, 10), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  torso.add(body);
+  const puffSpots: Array<[number, number, number, number]> = [
+    [0, 0.06, -0.06, 0.075],
+    [0.05, 0.05, 0.05, 0.07],
+    [-0.05, 0.05, 0.0, 0.07],
+    [0, 0.07, 0.12, 0.06],
+    [0, 0.04, -0.16, 0.065],
+  ];
+  for (const [x, y, z, r] of puffSpots) {
+    const puff = furPuff(r, BROWN);
+    puff.position.set(x, y, z);
+    torso.add(puff);
+  }
+  const chest = furPuff(0.06, TAN);
+  chest.position.set(0, -0.04, 0.16);
+  torso.add(chest);
+  torso.position.y = 0.19;
+  group.add(torso);
+
+  // head group: skull, muzzle, nose, floppy ears, eyes
+  const head = new THREE.Group();
+  const skull = furPuff(0.085, BROWN);
+  head.add(skull);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), tanMat);
+  muzzle.scale.set(0.9, 0.75, 1.1);
+  muzzle.position.set(0, -0.02, 0.08);
+  head.add(muzzle);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), darkMat);
+  nose.position.set(0, 0.0, 0.135);
+  head.add(nose);
+  for (const side of [-1, 1]) {
+    const ear = furPuff(0.045, DARK_BROWN);
+    ear.scale.set(0.55, 1.25, 0.9);
+    ear.position.set(side * 0.075, -0.02, -0.01);
+    head.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), darkMat);
+    eye.position.set(side * 0.038, 0.02, 0.07);
+    head.add(eye);
+  }
+  head.position.set(0, 0.1, 0.16);
+  torso.add(head);
+
+  // tail
+  const tail = new THREE.Group();
+  const tailMesh = furPuff(0.035, BROWN);
+  tailMesh.position.y = 0.05;
+  tail.add(tailMesh);
+  tail.position.set(0, 0.06, -0.16);
+  torso.add(tail);
+
+  // legs with hip pivots so they can swing
+  const legs: THREE.Group[] = [];
+  const legSpots: Array<[number, number]> = [
+    [0.06, 0.1],
+    [-0.06, 0.1],
+    [0.06, -0.11],
+    [-0.06, -0.11],
+  ];
+  for (const [x, z] of legSpots) {
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.16, z);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.16, 6), tanMat);
+    leg.position.y = -0.08;
+    hip.add(leg);
+    const paw = furPuff(0.026, TAN);
+    paw.position.y = -0.155;
+    hip.add(paw);
+    torso.add(hip);
+    legs.push(hip);
+  }
+
+  // generous invisible tap target (opacity 0 but raycastable)
+  const hitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 8, 6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  );
+  hitMesh.position.y = 0.22;
+  group.add(hitMesh);
+
+  // bark cue: expanding ring pulse at the head (robust across renderers)
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.05, 0.075, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff3d6,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ring.visible = false;
+  group.add(ring);
+
+  // ---- behavior state machine ----
+  const ANNULUS_IN = 3.0;
+  const ANNULUS_OUT = 5.2;
+  const RUN_SPEED = 2.1;
+  const WALK_SPEED = 1.3;
+
+  let state: State = 'run';
+  let stateTime = 0;
+  let stateDuration = 0;
+  const target = new THREE.Vector3(4, 0, 0);
+  let giftSpot: THREE.Vector3 | null = null;
+  let yaw = 0;
+  let audioCtx: AudioContext | null = null;
+
+  const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+
+  const pickRunTarget = (): void => {
+    const a = Math.random() * Math.PI * 2;
+    const r = rand(ANNULUS_IN, ANNULUS_OUT);
+    target.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+  };
+  pickRunTarget();
+
+  const begin = (next: State, duration: number): void => {
+    state = next;
+    stateTime = 0;
+    stateDuration = duration;
+  };
+
+  const playBark = (): void => {
+    try {
+      audioCtx ??= new AudioContext();
+      if (audioCtx.state === 'suspended') void audioCtx.resume();
+      const ctx = audioCtx;
+      for (let i = 0; i < 2; i++) {
+        const t0 = ctx.currentTime + i * 0.16;
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, t0);
+        osc.frequency.exponentialRampToValueAtTime(150, t0 + 0.12);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 620;
+        filter.Q.value = 1.4;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+        osc.connect(filter).connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.16);
+      }
+    } catch {
+      // audio unavailable (e.g. blocked autoplay) — bark stays visual
+    }
+  };
+
+  const bark = (): void => {
+    begin('bark', 0.9);
+    ring.visible = true;
+    playBark();
+  };
+
+  const arriveThenDecide = (): void => {
+    const roll = Math.random();
+    if (roll < 0.3) begin('sit', rand(3, 5));
+    else if (roll < 0.55) begin('lie', rand(3, 6));
+    else if (roll < 0.75 && giftSpots.length > 0) {
+      giftSpot = giftSpots[Math.floor(Math.random() * giftSpots.length)]!.clone();
+      // approach from outside the gift ring
+      const outward = giftSpot.clone().setY(0).normalize().multiplyScalar(0.55);
+      target.copy(giftSpot).add(outward);
+      begin('walk-gift', 8);
+    } else {
+      pickRunTarget();
+      begin('run', 12);
+    }
+  };
+
+  const moveToward = (dt: number, speed: number): boolean => {
+    const to = target.clone().sub(group.position);
+    to.y = 0;
+    const dist = to.length();
+    if (dist < 0.12) return true;
+    to.normalize();
+    const desiredYaw = Math.atan2(to.x, to.z);
+    let delta = desiredYaw - yaw;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    yaw += delta * Math.min(1, dt * 6);
+    group.rotation.y = yaw;
+    group.position.addScaledVector(to, speed * dt);
+    return false;
+  };
+
+  const headWorld = new THREE.Vector3();
+
+  const update = (dt: number, elapsed: number): void => {
+    stateTime += dt;
+    const t = elapsed;
+
+    // pose targets per state, smoothed
+    let torsoY = 0.19;
+    let torsoPitch = 0;
+    let headPitch = 0;
+    let headYaw = 0;
+    let legSwing = 0;
+    let legFold = 0;
+    let tailSpeed = 6;
+    let tailAmp = 0.5;
+
+    if (state === 'run' || state === 'walk-gift') {
+      const speed = state === 'run' ? RUN_SPEED : WALK_SPEED;
+      const arrived = moveToward(dt, speed);
+      legSwing = Math.sin(t * 14) * 0.7;
+      torsoY = 0.19 + Math.abs(Math.sin(t * 14)) * 0.02;
+      headPitch = Math.sin(t * 14) * 0.06;
+      tailSpeed = 9;
+      tailAmp = 0.6;
+      if (arrived) {
+        if (state === 'walk-gift') begin('sniff', rand(3, 4.5));
+        else arriveThenDecide();
+      }
+    } else if (state === 'sit') {
+      torsoPitch = -0.45;
+      torsoY = 0.16;
+      legFold = 1;
+      headPitch = -0.15;
+      tailSpeed = 4;
+      tailAmp = 0.35;
+      if (stateTime > stateDuration) arriveThenDecide();
+    } else if (state === 'lie') {
+      torsoY = 0.1;
+      legFold = 1;
+      headPitch = 0.05;
+      tailSpeed = 2.5;
+      tailAmp = 0.25;
+      if (stateTime > stateDuration) arriveThenDecide();
+    } else if (state === 'sniff') {
+      headPitch = 0.85 + Math.sin(t * 9) * 0.12;
+      headYaw = Math.sin(t * 3.1) * 0.25;
+      tailSpeed = 6;
+      tailAmp = 0.45;
+      if (stateTime > stateDuration) {
+        giftSpot = null;
+        pickRunTarget();
+        begin('run', 12);
+      }
+    } else if (state === 'bark') {
+      headPitch = -0.35;
+      torsoY = 0.19 + Math.sin(Math.min(1, stateTime / 0.5) * Math.PI) * 0.05;
+      tailSpeed = 12;
+      tailAmp = 0.7;
+      if (stateTime > stateDuration) {
+        ring.visible = false;
+        arriveThenDecide();
+      }
+    }
+
+    // apply smoothed pose
+    const k = Math.min(1, dt * 10);
+    torso.position.y += (torsoY - torso.position.y) * k;
+    torso.rotation.x += (torsoPitch - torso.rotation.x) * k;
+    head.rotation.x += (headPitch - head.rotation.x) * k;
+    head.rotation.y += (headYaw - head.rotation.y) * k;
+
+    for (let i = 0; i < legs.length; i++) {
+      const swing = i % 2 === 0 ? legSwing : -legSwing;
+      const targetRot = legFold ? (i < 2 ? 1.35 : -1.35) : swing;
+      legs[i]!.rotation.x += (targetRot - legs[i]!.rotation.x) * k;
+    }
+    tail.rotation.x = -0.6 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
+    tail.rotation.z = Math.sin(t * tailSpeed) * tailAmp;
+
+    if (ring.visible) {
+      head.getWorldPosition(headWorld);
+      ring.position.set(headWorld.x - group.position.x, headWorld.y - group.position.y + 0.05, headWorld.z - group.position.z);
+      ring.lookAt(camera.position);
+      const pulse = 1 + stateTime * 3.5;
+      ring.scale.setScalar(pulse);
+      (ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * (1 - stateTime / 0.9));
+    }
+  };
+
+  const hitTest = (raycaster: THREE.Raycaster): boolean => {
+    return raycaster.intersectObject(group, true).length > 0;
+  };
+
+  return { group, update, bark, isBarking: () => ring.visible, hitTest };
+}

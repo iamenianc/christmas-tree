@@ -1,6 +1,8 @@
+import * as THREE from 'three';
 import { createTreeScene, type LightingMode, type TreeScene } from './scene';
 import { buildTree } from './tree';
 import { buildDecorations } from './decor';
+import { createDog } from './dog';
 import { createSnow } from './snow';
 import { createCameraRig } from './cameraRig';
 import { buildUI } from './ui';
@@ -34,6 +36,9 @@ function main(): void {
   const decor = buildDecorations(tree);
   treeScene.scene.add(decor.group);
 
+  const dog = createDog(decor.giftSpots, treeScene.camera);
+  treeScene.scene.add(dog.group);
+
   const snow = createSnow();
   treeScene.scene.add(snow.points);
 
@@ -53,6 +58,7 @@ function main(): void {
     lastTime = now;
     elapsed += dt;
     decor.update(elapsed);
+    dog.update(Math.min(rawDt, 0.5), elapsed);
     snow.update(dt, elapsed);
     // camera transitions run on wall-clock time so slow frames still land on target
     rig.update(rawDt, elapsed);
@@ -83,6 +89,29 @@ function main(): void {
   };
   window.addEventListener('resize', resize);
   resize();
+
+  // tap (not drag) on the dog makes it bark
+  const raycaster = new THREE.Raycaster();
+  let downX = 0;
+  let downY = 0;
+  let downAt = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    downX = e.clientX;
+    downY = e.clientY;
+    downAt = performance.now();
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return;
+    if (performance.now() - downAt > 500) return;
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1,
+      ),
+      treeScene.camera,
+    );
+    if (dog.hitTest(raycaster)) dog.bark();
+  });
 
   buildUI({
     onLighting: (mode: LightingMode) => treeScene.setLightingMode(mode),

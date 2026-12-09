@@ -3,6 +3,7 @@ import { mulberry32, type TreeBuild } from './tree';
 
 export interface DecorBuild {
   group: THREE.Group;
+  giftSpots: THREE.Vector3[];
   update(elapsed: number): void;
 }
 
@@ -239,6 +240,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     [0x7c2d92, 0xe6b31e],
     [0xb45309, 0x14432a],
   ];
+  const giftSpots: THREE.Vector3[] = [];
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + rand() * 0.5;
     const dist = 1.7 + rand() * 1.0;
@@ -249,6 +251,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const gift = makeGift(rand, w, h, d, body, ribbon);
     gift.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
     group.add(gift);
+    giftSpots.push(gift.position.clone());
   }
 
   const update = (elapsed: number): void => {
@@ -266,5 +269,5 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     starLight.intensity = 8 + Math.sin(elapsed * 1.7) * 1.6;
   };
 
-  return { group, update };
+  return { group, giftSpots, update };
 }
