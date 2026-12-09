@@ -145,6 +145,7 @@ function main(): void {
       treeScene.camera.position.distanceTo(GLOBE_CENTER),
     );
     globe.setReveal(reveal);
+    snow.setSpread(reveal);
     treeScene.render();
 
     sampleFrames++;
