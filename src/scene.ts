@@ -64,29 +64,94 @@ export interface TreeScene {
   dispose(): void;
 }
 
-function makeStarField(): THREE.Points {
-  const count = 420;
+// Three size tiers of stars over the whole upper hemisphere. fog:false is
+// essential — at 58 m the scene fog would otherwise erase the entire sky.
+function makeStarLayer(
+  count: number,
+  size: number,
+  opacity: number,
+  color: number,
+  seed: number,
+): THREE.Points {
+  const srnd = mulberry32(seed);
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    // upper hemisphere dome
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(Math.random() * 0.85);
+    const theta = srnd() * Math.PI * 2;
+    const phi = Math.acos(srnd()); // uniform over the hemisphere, not a zenith cap
     const r = 58;
     positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = r * Math.cos(phi) + 4;
+    positions[i * 3 + 1] = Math.max(2, r * Math.cos(phi));
     positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const material = new THREE.PointsMaterial({
-    color: 0xdfe8ff,
-    size: 0.16,
-    sizeAttenuation: true,
+    color,
+    size,
+    sizeAttenuation: false,
     transparent: true,
-    opacity: 0.75,
+    opacity,
     depthWrite: false,
+    fog: false,
   });
   return new THREE.Points(geometry, material);
+}
+
+function makeStarField(): THREE.Group {
+  const group = new THREE.Group();
+  group.add(makeStarLayer(900, 1.4, 0.45, 0xcfd8ee, 11));
+  group.add(makeStarLayer(260, 2.4, 0.7, 0xe6ecff, 12));
+  group.add(makeStarLayer(46, 3.6, 0.95, 0xfff4d8, 13));
+  return group;
+}
+
+function makeMoon(): THREE.Group {
+  const group = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.SphereGeometry(2.3, 24, 18),
+    new THREE.MeshBasicMaterial({ color: 0xf2eeda, fog: false }),
+  );
+  group.add(disc);
+  // a few shallow craters so it isn't a plain ball
+  const craterMat = new THREE.MeshBasicMaterial({ color: 0xdcd6bd, fog: false });
+  const craters: Array<[number, number, number, number]> = [
+    [0.9, 0.7, 0.5, 0.55],
+    [-0.6, -0.4, 1.9, 0.4],
+    [0.2, -1.1, 0.8, 0.3],
+    [-1.0, 0.8, -0.6, 0.35],
+  ];
+  for (const [x, y, z, r] of craters) {
+    const crater = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), craterMat);
+    crater.position.set(x, y, z).normalize().multiplyScalar(2.32);
+    crater.scale.set(1, 1, 0.35);
+    crater.lookAt(0, 0, 0);
+    group.add(crater);
+  }
+  // soft halo
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+  g.addColorStop(0, 'rgba(244,240,222,0.55)');
+  g.addColorStop(0.35, 'rgba(220,220,200,0.18)');
+  g.addColorStop(1, 'rgba(200,205,190,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const haloTex = new THREE.CanvasTexture(c);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  const halo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: haloTex,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      fog: false,
+    }),
+  );
+  halo.scale.setScalar(14);
+  group.add(halo);
+  return group;
 }
 
 export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
@@ -112,10 +177,17 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const ambient = new THREE.AmbientLight(0xb9c6ff, MODES.dusk.ambient);
   scene.add(ambient);
   const moon = new THREE.DirectionalLight(0xa9bcff, MODES.dusk.moon);
-  moon.position.set(-7, 10, -5);
+  // aligned with the visible moon so highlights read as moonlight
+  moon.position.set(-26, 8, -21);
   scene.add(moon);
 
   scene.add(makeStarField());
+
+  // moon on the view axis of the default camera, with its halo
+  const moonBody = makeMoon();
+  // offset laterally so the tree top doesn't eclipse it from the default view
+  moonBody.position.set(-38, 10, -30);
+  scene.add(moonBody);
 
   // snowy ground with faint speckle so the big field isn't blank plastic
   const srnd = mulberry32(77);
