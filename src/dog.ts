@@ -33,25 +33,33 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // torso: capsule along Z plus curly-fur puffs for the cavoodle cut
   const torso = new THREE.Group();
-  // rounder, deeper torso: puppy proportions
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.16, 6, 10), bodyMat);
+  // longer, slimmer torso reads as a dog rather than a plush bear
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.26, 6, 10), bodyMat);
   body.rotation.x = Math.PI / 2;
   torso.add(body);
   const puffSpots: Array<[number, number, number, number]> = [
-    [0, 0.06, -0.06, 0.075],
-    [0.05, 0.05, 0.05, 0.07],
-    [-0.05, 0.05, 0.0, 0.07],
-    [0, 0.07, 0.12, 0.06],
-    [0, 0.04, -0.16, 0.065],
+    [0.07, 0.02, -0.08, 0.06],
+    [-0.07, 0.02, -0.08, 0.06],
+    [0.07, 0.02, 0.06, 0.06],
+    [-0.07, 0.02, 0.06, 0.06],
+    [0, -0.05, -0.02, 0.06],
+    [0.06, 0.0, -0.16, 0.065],
+    [-0.06, 0.0, -0.16, 0.065],
+    [0, 0.03, 0.14, 0.055],
   ];
   for (const [x, y, z, r] of puffSpots) {
     const puff = furPuff(r, BROWN);
     puff.position.set(x, y, z);
     torso.add(puff);
   }
-  const chest = furPuff(0.06, TAN);
-  chest.position.set(0, -0.04, 0.16);
+  const chest = furPuff(0.055, TAN);
+  chest.position.set(0, -0.02, 0.2);
   torso.add(chest);
+  // neck bridging torso and head so the head isn't stacked on the body
+  const neck = furPuff(0.06, BROWN);
+  neck.position.set(0, 0.05, 0.16);
+  neck.scale.set(0.9, 0.8, 1.2);
+  torso.add(neck);
   // torso sits high so the legs show below the body line
   torso.position.y = 0.3;
   group.add(torso);
@@ -61,55 +69,59 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const skull = furPuff(0.085, BROWN);
   head.add(skull);
   const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), tanMat);
-  muzzle.scale.set(0.9, 0.75, 1.1);
-  muzzle.position.set(0, -0.02, 0.08);
+  muzzle.scale.set(0.8, 0.7, 1.5);
+  muzzle.position.set(0, 0.0, 0.1);
   head.add(muzzle);
   // button nose: bigger and rounder
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), darkMat);
-  nose.position.set(0, 0.0, 0.135);
+  nose.position.set(0, 0.0, 0.17);
   head.add(nose);
   const ears: THREE.Mesh[] = [];
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const side of [-1, 1]) {
     const ear = furPuff(0.045, DARK_BROWN);
-    ear.scale.set(0.5, 1.5, 0.9);
-    ear.position.set(side * 0.078, -0.03, -0.01);
+    ear.scale.set(0.45, 1.7, 0.8);
+    ear.position.set(side * 0.082, -0.045, -0.02);
     head.add(ear);
     ears.push(ear);
     // big glossy eyes with a highlight glint — the main cuteness lever
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), darkMat);
-    eye.position.set(side * 0.04, 0.02, 0.068);
+    eye.position.set(side * 0.04, 0.025, 0.075);
     head.add(eye);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), glintMat);
-    glint.position.set(side * 0.034, 0.03, 0.08);
+    glint.position.set(side * 0.032, 0.035, 0.088);
     head.add(glint);
   }
-  // oversized head relative to the body
-  head.scale.setScalar(1.25);
-  const topknot = furPuff(0.05, BROWN);
-  topknot.position.set(0, 0.09, -0.02);
+  // slight head oversize keeps it charming without plush-toy roundness
+  head.scale.setScalar(1.1);
+  const topknot = furPuff(0.04, BROWN);
+  topknot.position.set(0, 0.085, -0.03);
   head.add(topknot);
-  head.position.set(0, 0.1, 0.16);
+  head.position.set(0, 0.12, 0.22);
   torso.add(head);
 
-  // tail
+  // tail: set low at the rear, angled up — a dog tail, not a bear nub
   const tail = new THREE.Group();
+  const tailBase = furPuff(0.04, BROWN);
+  tailBase.position.set(0, 0.0, 0.02);
+  tail.add(tailBase);
   const tailMesh = furPuff(0.035, BROWN);
-  tailMesh.position.y = 0.05;
+  tailMesh.position.y = 0.06;
   tail.add(tailMesh);
   const tailPom = furPuff(0.028, TAN);
-  tailPom.position.y = 0.1;
+  tailPom.position.y = 0.12;
   tail.add(tailPom);
-  tail.position.set(0, 0.06, -0.16);
+  tail.position.set(0, 0.05, -0.21);
+  tail.rotation.x = -0.4;
   torso.add(tail);
 
   // legs with hip pivots so they can swing
   const legs: THREE.Group[] = [];
   const legSpots: Array<[number, number]> = [
-    [0.06, 0.1],
-    [-0.06, 0.1],
-    [0.06, -0.11],
-    [-0.06, -0.11],
+    [0.055, 0.16],
+    [-0.055, 0.16],
+    [0.055, -0.16],
+    [-0.055, -0.16],
   ];
   for (const [x, z] of legSpots) {
     const hip = new THREE.Group();
@@ -127,7 +139,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // soft contact shadow so the dog reads as planted on the snow
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.26, 20),
+    new THREE.CircleGeometry(0.3, 20),
     new THREE.MeshBasicMaterial({
       color: 0x101a2e,
       transparent: true,
@@ -373,7 +385,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       state === 'run' || state === 'walk-gift' ? Math.sin(t * 14 - 0.7) * 0.3 : 0;
     for (const e of ears) e.rotation.x += (earTarget - e.rotation.x) * k;
     nose.scale.setScalar(state === 'sniff' ? 1 + Math.sin(t * 12) * 0.18 : 1);
-    tail.rotation.x = -0.6 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
+    tail.rotation.x = -0.4 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
     tail.rotation.z = Math.sin(t * tailSpeed) * tailAmp;
 
     if (ring.visible) {
