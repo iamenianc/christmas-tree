@@ -137,20 +137,36 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   addTuft(0.05, TOP + 1.0, 0.9);
   addTuft(-0.12, TOP + 1.1, 1.0);
   addTuft(-0.04, TOP - 1.2, 1.0);
-  // chest ruff: overlapping plump ovals hugging the chest curve. One flat
-  // patch read as a hanging tag, a round-puff cluster as protruding spheres;
-  // overlapping ovals read as chest fur again.
-  const ruff: Array<[number, number, number, number]> = [
-    [0, 0.0, 0.245, 0.055],
-    [0, -0.06, 0.24, 0.05],
-    [-0.045, -0.025, 0.24, 0.042],
-    [0.045, -0.025, 0.24, 0.042],
-    [0, -0.095, 0.225, 0.04],
+  // chest ruff: overlapping plump ovals seated ON the chest surface and
+  // rotated to follow its natural curve. Each lobe sits on the shoulder-
+  // sphere surface, flattened along the local normal (pushed close to the
+  // body) and angled to the surface so the ruff drapes with the chest
+  // instead of standing off it flat.
+  const CHEST_C = new THREE.Vector3(0, 0.01, 0.17);
+  const CHEST_R = 0.105;
+  const ruffDirs: Array<[number, number, number, number]> = [
+    // direction from chest center, lobe radius
+    [0, 0.25, 0.95, 0.05],
+    [0, -0.15, 0.98, 0.05],
+    [-0.45, -0.05, 0.88, 0.042],
+    [0.45, -0.05, 0.88, 0.042],
+    [0, -0.55, 0.83, 0.04],
   ];
-  for (const [x, y, z, r] of ruff) {
+  for (const [dx, dy, dz, r] of ruffDirs) {
+    const n = new THREE.Vector3(dx, dy, dz).normalize();
     const oval = new THREE.SphereGeometry(r, 10, 8);
-    oval.scale(1, 1.15, 0.5); // plump vertical lobe, flattened to the chest
-    oval.translate(x, y, z);
+    oval.scale(1, 1.15, 0.6); // plump lobe, flattened along its normal
+    oval.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        n,
+      ),
+    );
+    oval.translate(
+      CHEST_C.x + n.x * (CHEST_R - 0.012),
+      CHEST_C.y + n.y * (CHEST_R - 0.012),
+      CHEST_C.z + n.z * (CHEST_R - 0.012),
+    );
     creamGeos.push(oval);
   }
   const coatMesh = new THREE.Mesh(
