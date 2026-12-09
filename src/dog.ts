@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { surfaceY } from './planet';
+import bark1Url from './assets/barks/bark1.ogg';
+import bark2Url from './assets/barks/bark2.ogg';
+import bark3Url from './assets/barks/bark3.ogg';
+import bark4Url from './assets/barks/bark4.ogg';
+import bark5Url from './assets/barks/bark5.ogg';
+import bark6Url from './assets/barks/bark6.ogg';
+import bark7Url from './assets/barks/bark7.ogg';
 
 export interface Dog {
   group: THREE.Group;
@@ -227,38 +234,82 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     stateDuration = duration;
   };
 
-  const playBark = (): void => {
+  // Real bark clips (waveform-split from one recording), lazy-decoded on first tap.
+  const BARK_URLS = [bark1Url, bark2Url, bark3Url, bark4Url, bark5Url, bark6Url, bark7Url];
+  let barkBuffers: AudioBuffer[] | null = null;
+  let lastBarkIdx = -1;
+
+  const synthBark = (ctx: AudioContext): void => {
+    for (let i = 0; i < 2; i++) {
+      const t0 = ctx.currentTime + i * 0.16;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(300, t0);
+      osc.frequency.exponentialRampToValueAtTime(150, t0 + 0.12);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 620;
+      filter.Q.value = 1.4;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.16);
+    }
+  };
+
+  // Resolves with the played clip's duration; 0 means the synth fallback ran
+  // (or audio is unavailable entirely) and the caller keeps its default pose time.
+  const playBark = async (): Promise<number> => {
     try {
       audioCtx ??= new AudioContext();
       if (audioCtx.state === 'suspended') void audioCtx.resume();
       const ctx = audioCtx;
-      for (let i = 0; i < 2; i++) {
-        const t0 = ctx.currentTime + i * 0.16;
-        const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(300, t0);
-        osc.frequency.exponentialRampToValueAtTime(150, t0 + 0.12);
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 620;
-        filter.Q.value = 1.4;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
-        osc.connect(filter).connect(gain).connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + 0.16);
+      const load = async (): Promise<AudioBuffer[]> => {
+        if (barkBuffers) return barkBuffers;
+        barkBuffers = await Promise.all(
+          BARK_URLS.map(async (url) => {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`bark sample ${res.status}`);
+            return ctx.decodeAudioData(await res.arrayBuffer());
+          }),
+        );
+        return barkBuffers;
+      };
+      let buffers: AudioBuffer[];
+      try {
+        buffers = await load();
+      } catch {
+        synthBark(ctx); // samples unreachable — keep the old synth bark audible
+        return 0;
       }
+      let idx = Math.floor(Math.random() * buffers.length);
+      if (idx === lastBarkIdx) idx = (idx + 1) % buffers.length; // never repeat twice in a row
+      lastBarkIdx = idx;
+      const buf = buffers[idx];
+      if (!buf) return 0;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.85;
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+      return buf.duration;
     } catch {
       // audio unavailable (e.g. blocked autoplay) — bark stays visual
+      return 0;
     }
   };
 
   const bark = (): void => {
     begin('bark', 0.9);
     ring.visible = true;
-    playBark();
+    void playBark().then((dur) => {
+      // hold the barking pose as long as the chosen clip actually runs
+      if (dur > 0 && state === 'bark') begin('bark', Math.min(dur + 0.15, 2.8));
+    });
   };
 
   const arriveThenDecide = (): void => {

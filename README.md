@@ -1,8 +1,10 @@
 # Christmas Tree — interactive 3D scene
 
 A festive, free-orbit 3D Christmas tree built with TypeScript + Three.js + Vite.
-No backend, no assets: everything (foliage, ornaments, garland, star, gifts,
-snow) is generated procedurally at load.
+No backend: the scene (foliage, ornaments, garland, star, gifts, snow) is
+generated procedurally at load. The only binary assets are seven real dog-bark
+samples in `src/assets/barks/` (Vorbis, waveform-cut from one recording), played
+randomly when the cavoodle is tapped.
 
 ## Run
 
@@ -41,6 +43,7 @@ npm run preview    # serve the production bundle
 | `src/tree.ts` | procedural foliage tiers + branch tufts |
 | `src/decor.ts` | ornaments, garland, lights, star, gifts |
 | `src/dog.ts` | procedural cavoodle: run/sit/lie/sniff behaviors, tap-to-bark |
+| `src/assets/barks/` | seven real bark samples (OGG/Vorbis), randomly picked per tap; synth fallback if fetch fails |
 | `src/snow.ts` | falling snow particles |
 | `src/cameraRig.ts` | orbit controls, idle drift, presets, auto-orbit |
 | `src/ui.ts` | collapsible control panel |
