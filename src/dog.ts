@@ -98,7 +98,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   nose.position.set(0, 0.0, 0.17);
   head.add(nose);
   const ears: THREE.Mesh[] = [];
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  // soft steel highlight, kept well under the bloom threshold (0.82) so the
+  // eyes never glow like lights — a highlight, not a lamp
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0x9fb2cc });
   for (const side of [-1, 1]) {
     const ear = furPuff(0.045, DARK_BROWN);
     ear.scale.set(0.45, 1.7, 0.8);

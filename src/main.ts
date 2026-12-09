@@ -4,6 +4,7 @@ import { buildTree } from './tree';
 import { buildDecorations } from './decor';
 import { createDog } from './dog';
 import { createFlock } from './sheep';
+import { createReindeer } from './reindeer';
 import { createFootprints } from './footprints';
 import { createGlobe, globeRevealForDistance, GLOBE_CENTER } from './globe';
 import { createSnow } from './snow';
@@ -46,6 +47,10 @@ function main(): void {
   const flock = createFlock();
   treeScene.scene.add(flock.group);
 
+  // a red-nosed reindeer prances a circle at the snow rim, close to the glass
+  const reindeer = createReindeer();
+  treeScene.scene.add(reindeer.group);
+
   // footprints trail behind the dog and the flock across the snow
   const prints = createFootprints();
   treeScene.scene.add(prints.group);
@@ -70,6 +75,14 @@ function main(): void {
       dist: 0,
       side: 1,
       scale: 1,
+    },
+    {
+      obj: reindeer.group,
+      lastX: reindeer.group.position.x,
+      lastZ: reindeer.group.position.z,
+      dist: 0,
+      side: 1,
+      scale: 1.25,
     },
   ];
   flock.group.children.forEach((child, i) => {
@@ -116,6 +129,7 @@ function main(): void {
     );
     dog.update(wallDt, elapsed);
     flock.update(wallDt, elapsed);
+    reindeer.update(wallDt, elapsed);
     for (const t of trackers) {
       const p = t.obj.position;
       const dx = p.x - t.lastX;
@@ -180,6 +194,7 @@ function main(): void {
     w.__perf = treeScene;
     w.__rig = rig;
     w.__flock = flock;
+    w.__reindeer = reindeer;
   }
 
   const resize = (): void => {
