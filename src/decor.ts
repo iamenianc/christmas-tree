@@ -376,7 +376,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   }
   const doves: Dove[] = [];
   const makeDove = (): void => {
-    if (doves.length >= 10) return;
+    if (doves.length >= 16) return;
     const mat = new THREE.MeshLambertMaterial({
       color: 0xf6f3ec,
       transparent: true,
@@ -406,13 +406,13 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
         Math.sin(a) * randRange(0.5, 1.1),
       ),
       t: 0,
-      life: randRange(3.5, 5),
+      life: randRange(7, 10),
       mat,
     });
   };
   const spawnDoves = (pos: THREE.Vector3): void => {
     for (let i = 0; i < 2; i++) {
-      if (doves.length >= 10) return;
+      if (doves.length >= 16) return;
       makeDove();
       const d = doves[doves.length - 1]!;
       d.group.position.set(
