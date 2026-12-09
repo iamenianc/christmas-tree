@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { surfaceY } from './planet';
 import { mulberry32, type TreeBuild } from './tree';
 
 export interface DecorBuild {
@@ -390,6 +391,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     bauble: THREE.Group;
     baubleBaseY: number;
     bounceT: number;
+    /** snow-surface height at this gift's spot on the curved planet */
+    baseY: number;
   }
   const gifts: GiftAnim[] = [];
   const giftSpots: THREE.Vector3[] = [];
@@ -401,6 +404,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const [body, ribbon] = giftPalettes[i % giftPalettes.length]!;
     const gift = makeGift(rand, w, h, d, body, ribbon);
     gift.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+    gift.position.y = surfaceY(gift.position.x, gift.position.z);
     group.add(gift);
 
     // the bauble an opened gift leaves behind on the snow
@@ -427,7 +431,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     cap.position.y = 0.105;
     bauble.add(cap);
     bauble.position.copy(gift.position);
-    bauble.position.y = 0.1;
+    bauble.position.y = gift.position.y + 0.1;
     bauble.visible = false;
     group.add(bauble);
 
@@ -437,8 +441,9 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       t: 0,
       regenAt: 0,
       bauble,
-      baubleBaseY: 0.1,
+      baubleBaseY: gift.position.y + 0.1,
       bounceT: -1,
+      baseY: gift.position.y,
     });
   };
 
@@ -561,13 +566,13 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
         ga.t += dt;
         const k = Math.min(1, ga.t / 0.9);
         ga.group.rotation.y += 6 * dt;
-        ga.group.position.y = Math.sin(k * Math.PI) * 0.12;
+        ga.group.position.y = ga.baseY + Math.sin(k * Math.PI) * 0.12;
         ga.group.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.15);
         if (ga.t >= 0.9) {
           ga.phase = 'hidden';
           ga.group.visible = false;
           ga.group.scale.setScalar(1);
-          ga.group.position.y = 0;
+          ga.group.position.y = ga.baseY;
           // the opened gift leaves its bauble on the snow
           ga.bauble.visible = true;
           ga.regenAt = elapsed + randRange(2.5, 5);

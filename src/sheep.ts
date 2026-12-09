@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { surfaceY } from './planet';
 import { mulberry32 } from './tree';
 
 /**
@@ -329,6 +330,8 @@ export function createFlock(): Flock {
       }
 
       u.root.rotation.y = u.heading;
+      // follow the planet's curve so feet stay in the snow
+      u.root.position.y = surfaceY(u.root.position.x, u.root.position.z);
     }
   };
 

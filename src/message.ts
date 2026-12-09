@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceY } from './planet';
 
 export interface SnowMessage {
   group: THREE.Group;
@@ -311,8 +312,26 @@ export function createSnowMessage(
   d.y = 0;
   // text top points away from the reader so it reads left-to-right from camera
   decal.rotation.y = Math.atan2(d.x, d.z);
+  // bend the sheet onto the planet's curvature so every edge stays in the snow
+  const planeGeo = new THREE.PlaneGeometry(PLANE_W, PLANE_H, 28, 10);
+  {
+    const pos = planeGeo.attributes.position as THREE.BufferAttribute;
+    const cosP = Math.cos(decal.rotation.y);
+    const sinP = Math.sin(decal.rotation.y);
+    const anchorDrop = surfaceY(anchor.x, anchor.z);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      // after rotation.x = -PI/2 the local (x, y) lies flat as world (x, -y)
+      const ox = px * cosP - py * sinP;
+      const oz = -px * sinP - py * cosP;
+      const drop = surfaceY(anchor.x + ox, anchor.z + oz) - anchorDrop;
+      pos.setZ(i, drop);
+    }
+    planeGeo.computeVertexNormals();
+  }
   const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(PLANE_W, PLANE_H),
+    planeGeo,
     new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
@@ -322,8 +341,11 @@ export function createSnowMessage(
   plane.rotation.x = -Math.PI / 2;
   plane.renderOrder = 2;
   decal.add(plane);
-  decal.position.copy(anchor);
-  decal.position.y = 0.02;
+  decal.position.set(
+    anchor.x,
+    surfaceY(anchor.x, anchor.z) + 0.02,
+    anchor.z,
+  );
   group.add(decal);
 
   const sparkle = new THREE.Sprite(

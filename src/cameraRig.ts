@@ -80,7 +80,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   controls.zoomSpeed = 0.9;
   controls.panSpeed = 0.6;
   controls.minDistance = 1.1;
-  controls.maxDistance = 26;
+  controls.maxDistance = 120;
   controls.minPolarAngle = 0.06;
   controls.maxPolarAngle = 1.53;
   controls.target.copy(CAMERA_PRESETS[0]!.target);

@@ -4,6 +4,7 @@ import { buildTree } from './tree';
 import { buildDecorations } from './decor';
 import { createDog } from './dog';
 import { createFlock } from './sheep';
+import { createFootprints } from './footprints';
 import { createSnow } from './snow';
 import { createSnowMessage } from './message';
 import { createCameraRig } from './cameraRig';
@@ -44,6 +45,38 @@ function main(): void {
   const flock = createFlock();
   treeScene.scene.add(flock.group);
 
+  // footprints trail behind the dog and the flock across the snow
+  const prints = createFootprints();
+  treeScene.scene.add(prints.group);
+  interface PrintTracker {
+    obj: THREE.Object3D;
+    lastX: number;
+    lastZ: number;
+    dist: number;
+    side: number;
+    scale: number;
+  }
+  const trackers: PrintTracker[] = [
+    {
+      obj: dog.group,
+      lastX: dog.group.position.x,
+      lastZ: dog.group.position.z,
+      dist: 0,
+      side: 1,
+      scale: 1,
+    },
+  ];
+  flock.group.children.forEach((child, i) => {
+    trackers.push({
+      obj: child,
+      lastX: child.position.x,
+      lastZ: child.position.z,
+      dist: 0,
+      side: 1,
+      scale: i < 5 ? 0.8 : 0.5,
+    });
+  });
+
   const snow = createSnow(tree.radiusAt);
   treeScene.scene.add(snow.points);
 
@@ -71,6 +104,29 @@ function main(): void {
     decor.update(elapsed, wallDt);
     dog.update(wallDt, elapsed);
     flock.update(wallDt, elapsed);
+    for (const t of trackers) {
+      const p = t.obj.position;
+      const dx = p.x - t.lastX;
+      const dz = p.z - t.lastZ;
+      const step = Math.hypot(dx, dz);
+      if (step < 0.0001) continue;
+      t.dist += step;
+      t.lastX = p.x;
+      t.lastZ = p.z;
+      if (t.dist >= 0.32) {
+        t.dist = 0;
+        t.side *= -1;
+        const nx = -dz / step;
+        const nz = dx / step;
+        prints.stamp(
+          p.x + nx * t.side * 0.07,
+          p.z + nz * t.side * 0.07,
+          t.obj.rotation.y,
+          t.scale,
+        );
+      }
+    }
+    prints.update(wallDt);
     snow.update(wallDt, elapsed);
     message.update();
     // camera transitions run on wall-clock time so slow frames still land on target

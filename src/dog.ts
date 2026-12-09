@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceY } from './planet';
 
 export interface Dog {
   group: THREE.Group;
@@ -450,6 +451,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       ring.scale.setScalar(pulse);
       (ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * (1 - stateTime / 0.9));
     }
+
+    // follow the planet's curve so the paws stay in the snow
+    group.position.y = surfaceY(group.position.x, group.position.z);
   };
 
   const hitTest = (raycaster: THREE.Raycaster): number | null => {
