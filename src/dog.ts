@@ -65,15 +65,20 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), darkMat);
   nose.position.set(0, 0.0, 0.135);
   head.add(nose);
+  const ears: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const ear = furPuff(0.045, DARK_BROWN);
-    ear.scale.set(0.55, 1.25, 0.9);
-    ear.position.set(side * 0.075, -0.02, -0.01);
+    ear.scale.set(0.5, 1.5, 0.9);
+    ear.position.set(side * 0.078, -0.03, -0.01);
     head.add(ear);
+    ears.push(ear);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), darkMat);
     eye.position.set(side * 0.038, 0.02, 0.07);
     head.add(eye);
   }
+  const topknot = furPuff(0.05, BROWN);
+  topknot.position.set(0, 0.09, -0.02);
+  head.add(topknot);
   head.position.set(0, 0.1, 0.16);
   torso.add(head);
 
@@ -82,6 +87,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const tailMesh = furPuff(0.035, BROWN);
   tailMesh.position.y = 0.05;
   tail.add(tailMesh);
+  const tailPom = furPuff(0.028, TAN);
+  tailPom.position.y = 0.1;
+  tail.add(tailPom);
   tail.position.set(0, 0.06, -0.16);
   torso.add(tail);
 
@@ -105,6 +113,20 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     torso.add(hip);
     legs.push(hip);
   }
+
+  // soft contact shadow so the dog reads as planted on the snow
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.26, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0x101a2e,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.012;
+  group.add(shadow);
 
   // generous invisible tap target (opacity 0 but raycastable)
   const hitMesh = new THREE.Mesh(
@@ -139,6 +161,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const target = new THREE.Vector3(4, 0, 0);
   let giftSpot: THREE.Vector3 | null = null;
   let yaw = 0;
+  let bank = 0;
   let audioCtx: AudioContext | null = null;
 
   const rand = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -217,6 +240,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     while (delta > Math.PI) delta -= Math.PI * 2;
     while (delta < -Math.PI) delta += Math.PI * 2;
     yaw += delta * Math.min(1, dt * 6);
+    bank += (THREE.MathUtils.clamp(delta * 1.2, -0.25, 0.25) - bank) * Math.min(1, dt * 6);
     group.rotation.y = yaw;
     group.position.addScaledVector(to, speed * dt);
     return false;
@@ -234,7 +258,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     let headPitch = 0;
     let headYaw = 0;
     let legSwing = 0;
-    let legFold = 0;
+    let legPose: 'swing' | 'sit' | 'lie' = 'swing';
     let tailSpeed = 6;
     let tailAmp = 0.5;
 
@@ -253,14 +277,14 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     } else if (state === 'sit') {
       torsoPitch = -0.45;
       torsoY = 0.26;
-      legFold = 1;
+      legPose = 'sit';
       headPitch = -0.15;
       tailSpeed = 4;
       tailAmp = 0.35;
       if (stateTime > stateDuration) arriveThenDecide();
     } else if (state === 'lie') {
       torsoY = 0.15;
-      legFold = 1;
+      legPose = 'lie';
       headPitch = 0.05;
       tailSpeed = 2.5;
       tailAmp = 0.25;
@@ -295,9 +319,24 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
     for (let i = 0; i < legs.length; i++) {
       const swing = i % 2 === 0 ? legSwing : -legSwing;
-      const targetRot = legFold ? (i < 2 ? 1.35 : -1.35) : swing;
+      // sit: fronts stay vertical, hinds fold under; lie: all legs splayed flat
+      const targetRot =
+        legPose === 'swing'
+          ? swing
+          : legPose === 'sit'
+            ? i < 2
+              ? 0
+              : -1.9
+            : i < 2
+              ? 1.5
+              : -1.5;
       legs[i]!.rotation.x += (targetRot - legs[i]!.rotation.x) * k;
     }
+    group.rotation.z += (bank - group.rotation.z) * k;
+    const earTarget =
+      state === 'run' || state === 'walk-gift' ? Math.sin(t * 14 - 0.7) * 0.3 : 0;
+    for (const e of ears) e.rotation.x += (earTarget - e.rotation.x) * k;
+    nose.scale.setScalar(state === 'sniff' ? 1 + Math.sin(t * 12) * 0.18 : 1);
     tail.rotation.x = -0.6 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
     tail.rotation.z = Math.sin(t * tailSpeed) * tailAmp;
 
