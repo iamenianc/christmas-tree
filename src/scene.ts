@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makePlanetMesh, makeSnowBody, makePedestal } from './planet';
+import { makePlanetMesh, makeBase, DOME_R, SEAM_Y } from './planet';
 import { mulberry32 } from './tree';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -64,8 +64,6 @@ export interface TreeScene {
   setQualityStage(stage: number): void;
   /** Keep the fog starting beyond the tree however far the camera pulls back. */
   setFogForDistance(dist: number): void;
-  /** Widen the snow field toward the glass as the globe reveal ramps up. */
-  setSnowSpread(t: number): void;
   dispose(): void;
 }
 
@@ -76,8 +74,9 @@ const MODE_FOG: Record<LightingMode, [number, number]> = {
   festive: [18, 32],
 };
 
-// Three size tiers of stars over the whole upper hemisphere. fog:false is
-// essential — at 58 m the scene fog would otherwise erase the entire sky.
+// Three size tiers of stars placed exactly on the glass dome (same centre,
+// same hemisphere), so they read as embedded in the glass. fog:false keeps
+// them visible at any camera distance.
 function makeStarLayer(
   count: number,
   size: number,
@@ -87,13 +86,15 @@ function makeStarLayer(
 ): THREE.Points {
   const srnd = mulberry32(seed);
   const positions = new Float32Array(count * 3);
+  const r = DOME_R - 0.02;
   for (let i = 0; i < count; i++) {
     const theta = srnd() * Math.PI * 2;
-    const phi = Math.acos(srnd()); // uniform over the hemisphere, not a zenith cap
-    const r = 58;
-    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = Math.max(2, r * Math.cos(phi));
-    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    // uniform over the hemisphere; keep just above the seam so none sink into the base
+    const cosPhi = 0.015 + srnd() * 0.985;
+    const sinPhi = Math.sqrt(1 - cosPhi * cosPhi);
+    positions[i * 3] = r * sinPhi * Math.cos(theta);
+    positions[i * 3 + 1] = SEAM_Y + r * cosPhi;
+    positions[i * 3 + 2] = r * sinPhi * Math.sin(theta);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -198,7 +199,11 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   // moon on the view axis of the default camera, with its halo
   const moonBody = makeMoon();
   // offset laterally so the tree top doesn't eclipse it from the default view
-  moonBody.position.set(-38, 15, -30);
+  // pinned just inside the dome along the same sky direction as before
+  const moonDir = new THREE.Vector3(-38, 15 - SEAM_Y, -30).normalize();
+  moonBody.scale.setScalar(0.75);
+  moonBody.position.copy(moonDir).multiplyScalar(DOME_R - 2.5);
+  moonBody.position.y += SEAM_Y;
   scene.add(moonBody);
 
   // snowy ground with faint speckle so the big field isn't blank plastic
@@ -222,24 +227,11 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const ground = makePlanetMesh(
     new THREE.MeshLambertMaterial({ color: 0xdfe9f6, map: speckleTex }),
   );
-  // snow mass + walkable cap share one spread group so zoom-out can widen
-  // the snow toward the glass wall without moving anything vertically
-  const snowBody = makeSnowBody(ground.material as THREE.Material);
-  (snowBody.material as THREE.Material).side = THREE.DoubleSide;
-  const snowSpread = new THREE.Group();
-  snowSpread.add(ground, snowBody);
-  scene.add(snowSpread);
-  const pedestal = makePedestal(
+  scene.add(ground);
+  const base = makeBase(
     new THREE.MeshLambertMaterial({ color: 0x4a3527, side: THREE.DoubleSide }),
   );
-  scene.add(pedestal);
-
-  let snowSpreadT = 0;
-  const setSnowSpread = (t: number): void => {
-    snowSpreadT = Math.max(0, Math.min(1, t));
-    const s = 1 + 0.05 * snowSpreadT;
-    snowSpread.scale.set(s, 1, s);
-  };
+  scene.add(base);
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -312,7 +304,6 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
     render,
     setQualityStage,
     setFogForDistance,
-    setSnowSpread,
     dispose,
   };
 }

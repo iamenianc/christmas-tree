@@ -1,14 +1,13 @@
 import * as THREE from 'three';
+import { DOME_R, SEAM_Y } from './planet';
 
 /**
- * The snow-globe shell. Everything lives inside a giant glass ball, but the
+ * The snow-globe shell: a hemispherical glass dome on a wide flat base. It stays invisible until the
  * glass stays invisible until the camera pulls far back: a fresnel term draws
  * only the rim and grazing angles, and a reveal factor keyed to camera
  * distance fades the whole thing in near maximum zoom.
  */
 
-const GLOBE_R = 44;
-const CENTER_Y = 6;
 
 const VERT = /* glsl */ `
 varying vec3 vNormalW;
@@ -53,8 +52,8 @@ export function createGlobe(): Globe {
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 72, 48), mat);
-  mesh.position.y = CENTER_Y;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 96, 32, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  mesh.position.y = SEAM_Y;
   mesh.renderOrder = 5;
   mesh.visible = false;
   return {
@@ -74,4 +73,4 @@ export function globeRevealForDistance(dist: number): number {
   return c * c * (3 - 2 * c);
 }
 
-export const GLOBE_CENTER = new THREE.Vector3(0, CENTER_Y, 0);
+export const GLOBE_CENTER = new THREE.Vector3(0, SEAM_Y, 0);

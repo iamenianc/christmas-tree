@@ -4,6 +4,12 @@ import * as THREE from 'three';
 export const PLANET_R = 120;
 /** Rendered snow-cap extent (objects never live past ~18 m). */
 const CAP_RADIUS = 40;
+/** Height of the snow rim where the glass dome meets the base. */
+export const SEAM_Y = Math.sqrt(PLANET_R * PLANET_R - CAP_RADIUS * CAP_RADIUS) - PLANET_R;
+/** Glass dome: a hemisphere whose base circle is exactly the snow rim. */
+export const DOME_R = CAP_RADIUS;
+/** Outer radius of the flat solid base the dome sits on. */
+export const BASE_R = 58;
 
 /** Snow-surface height at a horizontal offset from the tree trunk. */
 export function surfaceY(x: number, z: number): number {
@@ -16,11 +22,14 @@ export function surfaceY(x: number, z: number): number {
 export function terrainBump(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const mask = Math.min(1, Math.max(0, (r - 3.5) / 3));
+  // fade to flat at the rim so the snow meets the glass seam exactly
+  const edge = Math.min(1, Math.max(0, (r - 31) / 9));
+  const rim = 1 - edge * edge * (3 - 2 * edge);
   const n =
     0.1 * Math.sin(x * 0.55 + 1.7) * Math.cos(z * 0.48 - 0.6) +
     0.06 * Math.sin((x + z) * 0.33 + 0.9) +
     0.04 * Math.cos((x - z) * 0.61 + 2.2);
-  return n * mask;
+  return n * mask * rim;
 }
 
 /** Upward-facing spherical cap centred on the trunk; reuse the snow material. */
@@ -52,33 +61,20 @@ export function makePlanetMesh(material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-/** Solid snow mass under the walkable cap: hugs the glass inside and closes
- *  on a flat bottom disc so the snow reads as settled inside the globe. */
-export function makeSnowBody(material: THREE.Material): THREE.Mesh {
+/** Wide flat base the dome sits on: top face level with the snow rim, flat
+ *  underside, small bevels top and bottom. */
+export function makeBase(material: THREE.Material): THREE.Mesh {
+  const top = SEAM_Y - 0.02;
+  const bottom = SEAM_Y - 7;
   const pts = [
-    new THREE.Vector2(40, -6.85),
-    new THREE.Vector2(39.5, -12),
-    new THREE.Vector2(37, -20),
-    new THREE.Vector2(33, -26),
-    new THREE.Vector2(30, -29.5),
-    new THREE.Vector2(0.001, -30),
+    new THREE.Vector2(0.001, bottom),
+    new THREE.Vector2(BASE_R - 2, bottom),
+    new THREE.Vector2(BASE_R, bottom + 2),
+    new THREE.Vector2(BASE_R, top - 1.5),
+    new THREE.Vector2(BASE_R - 1.5, top),
+    new THREE.Vector2(0.001, top),
   ];
-  const geo = new THREE.LatheGeometry(pts, 64);
-  geo.computeVertexNormals();
-  return new THREE.Mesh(geo, material);
-}
-
-/** Pedestal collar cradling the underside of the glass sphere. */
-export function makePedestal(material: THREE.Material): THREE.Mesh {
-  const pts = [
-    new THREE.Vector2(16, -35),
-    new THREE.Vector2(18.5, -37.5),
-    new THREE.Vector2(19.5, -40.5),
-    new THREE.Vector2(16, -43.5),
-    new THREE.Vector2(8, -45.5),
-    new THREE.Vector2(0.001, -46),
-  ];
-  const geo = new THREE.LatheGeometry(pts, 64);
+  const geo = new THREE.LatheGeometry(pts, 96);
   geo.computeVertexNormals();
   return new THREE.Mesh(geo, material);
 }
