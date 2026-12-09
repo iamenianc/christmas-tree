@@ -91,25 +91,56 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   cap.scale(0.85, 0.65, 0.4);
   cap.translate(0, -0.03, 0.25);
   creamGeos.push(cap);
-  for (let z = -0.24; z <= 0.24; z += 0.055) {
-    const count = 5;
-    const a0 = prand() * Math.PI * 2;
-    for (let k = 0; k < count; k++) {
-      const a = a0 + (k / count) * Math.PI * 2 + (prand() - 0.5) * 0.6;
-      const sy = Math.sin(a);
-      if (sy < -0.75) continue; // keep the leg/hip zone clean
-      const r = 0.026 + prand() * 0.016;
-      const d = surfR(z) - r * 0.45; // half-embedded: rounded clumps, not balls
-      const puff = new THREE.SphereGeometry(r, 7, 6);
-      puff.translate(Math.cos(a) * d, sy * d, z);
-      // lower-front quadrant reads as the cream chest marking
-      if (sy < -0.1 && z > 0.02) creamGeos.push(puff);
-      else coatGeos.push(puff);
+  // Volume sampler instead of rings: rows of evenly-spaced puffs read as
+  // beads on the silhouette. Tufts are stretched along the body axis and
+  // allowed to intersect (spacing rejection at ~0.67 of touching) so they
+  // merge into a connected fur layer with a scalloped edge instead of
+  // scattered studs. Smooth shading: flat facets on small spheres read as
+  // hexagonal knobs. The cream chest is its own dense cluster, not stray
+  // pale spots.
+  const placed: Array<[number, number, number, number]> = [];
+  let attempts = 0;
+  while (placed.length < 55 && attempts < 700) {
+    attempts++;
+    const z = -0.26 + prand() * 0.52;
+    const a = prand() * Math.PI * 2;
+    const sy = Math.sin(a);
+    if (sy < -0.75) continue; // keep the leg/hip zone clean
+    const r = 0.03 + prand() * prand() * 0.04; // skew small, few big locks
+    const d = surfR(z) - r * (0.45 + prand() * 0.3); // varied protrusion
+    const x = Math.cos(a) * d;
+    const y = sy * d;
+    let ok = true;
+    for (const [px, py, pz, pr] of placed) {
+      const dx = x - px;
+      const dy = y - py;
+      const dz = z - pz;
+      if (dx * dx + dy * dy + dz * dz < (r + pr) * (r + pr) * 0.45) {
+        ok = false;
+        break;
+      }
     }
+    if (!ok) continue;
+    placed.push([x, y, z, r]);
+    const puff = new THREE.SphereGeometry(r, 8, 7);
+    puff.scale(1, 1, 1.5); // fur lies along the body axis
+    puff.translate(x, y, z);
+    coatGeos.push(puff);
+  }
+  // cream chest: one dense overlapping cluster, not scattered spots
+  for (let i = 0; i < 8; i++) {
+    const z = 0.14 + prand() * 0.14;
+    const a = -Math.PI / 2 + (prand() - 0.5) * 1.7; // downward-front quadrant
+    const r = 0.035 + prand() * 0.022;
+    const d = surfR(z) - r * 0.5;
+    const puff = new THREE.SphereGeometry(r, 8, 7);
+    puff.scale(1, 1, 1.4);
+    puff.translate(Math.cos(a) * d, Math.sin(a) * d, z);
+    creamGeos.push(puff);
   }
   const coatMesh = new THREE.Mesh(
     mergeGeometries(coatGeos, false)!,
-    new THREE.MeshLambertMaterial({ color: BROWN, flatShading: true }),
+    new THREE.MeshLambertMaterial({ color: BROWN }),
   );
   torso.add(coatMesh);
   const creamMesh = new THREE.Mesh(mergeGeometries(creamGeos, false)!, tanMat);
