@@ -52,13 +52,6 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Dump OIDC token claims (temporary diagnostic)
-        run: |
-          TOKEN="$(curl -sS -H "authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')"
-          PAYLOAD="$(printf '%s' "$TOKEN" | cut -d. -f2)"
-          PAD=$(( (4 - ${#PAYLOAD} % 4) % 4 ))
-          printf '%s%*s' "$PAYLOAD" "$PAD" '' | tr '_-' '/+' | base64 -d 2>/dev/null | python3 -m json.tool || echo "decode failed"
-
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -111,9 +104,10 @@ jobs:
             exit 1
           fi
           CODE="$(curl -sS -o /dev/null -w '%{http_code}' "https://xmas.mybuggy.dev/$LOCAL_JS")"
-          CT="$(curl -sSI "https://xmas.mybuggy.dev/$LOCAL_JS" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print $2}')"
+          # Full header value (awk $2 would truncate at the space before charset); compare MIME only.
+          CT="$(curl -sSI "https://xmas.mybuggy.dev/$LOCAL_JS" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Tt]ype:[[:space:]]*//p' | head -1)"
           echo "asset HTTP $CODE, content-type $CT"
-          if [ "$CODE" != "200" ] || [ "$CT" != "text/javascript; charset=utf-8" ]; then
+          if [ "$CODE" != "200" ] || [ "${CT%%;*}" != "text/javascript" ]; then
             echo "::error::Entry asset not served correctly."
             exit 1
           fi
