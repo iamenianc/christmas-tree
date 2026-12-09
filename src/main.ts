@@ -89,6 +89,7 @@ function main(): void {
   // message engraved into the foreground snow over ~15 s
   const message = createSnowMessage(new THREE.Vector3(2.6, 0, 3.6), treeScene.camera);
   treeScene.scene.add(message.group);
+  const attnTip = new THREE.Vector3();
 
   const rig = createCameraRig(treeScene.camera, canvas);
 
@@ -108,6 +109,11 @@ function main(): void {
     lastTime = now;
     elapsed += wallDt;
     decor.update(elapsed, wallDt);
+    // relay the writing edge so the dog drops everything and goes to watch
+    // the message appear in the snow (null once writing is done)
+    dog.setAttention(
+      message.isWriting() && message.tipWorld(attnTip) ? attnTip : null,
+    );
     dog.update(wallDt, elapsed);
     flock.update(wallDt, elapsed);
     for (const t of trackers) {

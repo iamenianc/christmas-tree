@@ -8,8 +8,9 @@ const CAP_RADIUS = 40;
 export const SEAM_Y = Math.sqrt(PLANET_R * PLANET_R - CAP_RADIUS * CAP_RADIUS) - PLANET_R;
 /** Glass dome: a hemisphere whose base circle is exactly the snow rim. */
 export const DOME_R = CAP_RADIUS;
-/** Outer radius of the flat solid base the dome sits on. */
-export const BASE_R = 58;
+/** Outer radius of the flat solid base the dome sits on — just proud of the
+ *  glass rim (DOME_R); anything wider reads as a UFO saucer. */
+export const BASE_R = 42.5;
 
 /** Snow-surface height at a horizontal offset from the tree trunk. */
 export function surfaceY(x: number, z: number): number {

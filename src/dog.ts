@@ -14,9 +14,22 @@ export interface Dog {
   bark(): void;
   isBarking(): boolean;
   hitTest(raycaster: THREE.Raycaster): number | null;
+  /** Point of interest on the ground (e.g. the snow message's writing edge).
+   *  The dog drops whatever it is doing and goes to watch it; null = stand down. */
+  setAttention(tip: THREE.Vector3 | null): void;
 }
 
-type State = 'run' | 'sit' | 'lie' | 'walk-gift' | 'sniff' | 'bow' | 'bark';
+type State =
+  | 'run'
+  | 'sit'
+  | 'lie'
+  | 'walk-gift'
+  | 'sniff'
+  | 'bow'
+  | 'bark'
+  | 'go-watch'
+  | 'watch'
+  | 'admire';
 
 // warmer, creamier coat — soft tones read cuter under cool night light
 const BROWN = 0x96663c;
@@ -191,6 +204,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   // azimuth wedge occupied by the message; the dog's sector is its complement
   const WEDGE_START = 1.6;
   const WEDGE_END = Math.PI * 2 - 0.35;
+  // radius at which the dog parks to watch the message being written — just
+  // outside its own exclusion wedge, close enough to read the letters
+  const OBSERVE_R = 4.4;
 
   let state: State = 'run';
   let stateTime = 0;
@@ -205,6 +221,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   let ringR = 4.6;
   let ringTarget = 4.6;
   let dirSign = 1;
+  // ---- message-watching behavior ----
+  const attentionTip = new THREE.Vector3();
+  let attentionActive = false;
 
   const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -218,13 +237,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const pickRunTarget = (): void => {
     thetaTarget = rand(WEDGE_START, WEDGE_END);
     ringTarget = rand(ANNULUS_IN, ANNULUS_OUT);
-    dirSign = Math.random() < 0.5 ? -1 : 1;
-    // put the target ahead along the travel direction so the arc runs forward
-    if (dirSign > 0 && normAngle(thetaTarget - theta) < 0) {
-      thetaTarget += Math.PI * 2;
-    } else if (dirSign < 0 && normAngle(theta - thetaTarget) < 0) {
-      thetaTarget -= Math.PI * 2;
-    }
+    // travel the direct in-sector arc: wrapping the long way round would
+    // sweep the dog straight through the message wedge
+    dirSign = thetaTarget >= theta ? 1 : -1;
   };
   pickRunTarget();
 
@@ -232,6 +247,46 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     state = next;
     stateTime = 0;
     stateDuration = duration;
+  };
+
+  // Park at the edge of the message wedge nearest the pen tip, then pivot and
+  // watch the letters appear. Travel stays on the ring arc so the dog never
+  // cuts across the decal, the gifts or the tree.
+  const startWatchApproach = (): void => {
+    // re-sync arc coordinates from wherever the dog currently stands
+    theta = Math.atan2(group.position.z, group.position.x);
+    ringR = Math.hypot(group.position.x, group.position.z);
+    let tipAz = Math.atan2(attentionTip.z, attentionTip.x);
+    if (tipAz < 0) tipAz += Math.PI * 2;
+    const dLo = Math.abs(normAngle(tipAz - WEDGE_START));
+    const dHi = Math.abs(normAngle(tipAz - WEDGE_END));
+    const watchTheta = dLo <= dHi ? WEDGE_START + 0.15 : WEDGE_END - 0.15;
+    let tw = watchTheta;
+    while (tw - theta > Math.PI) tw -= Math.PI * 2;
+    while (theta - tw > Math.PI) tw += Math.PI * 2;
+    thetaTarget = tw;
+    dirSign = tw >= theta ? 1 : -1;
+    ringTarget = OBSERVE_R;
+    begin('go-watch', 30);
+  };
+
+  const setAttention = (tip: THREE.Vector3 | null): void => {
+    if (tip === null) {
+      attentionActive = false;
+      return;
+    }
+    attentionTip.copy(tip);
+    if (!attentionActive) {
+      attentionActive = true;
+      if (
+        state !== 'go-watch' &&
+        state !== 'watch' &&
+        state !== 'admire' &&
+        state !== 'bark'
+      ) {
+        startWatchApproach();
+      }
+    }
   };
 
   // Real bark clips (waveform-split from one recording), lazy-decoded on first tap.
@@ -313,6 +368,11 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   };
 
   const arriveThenDecide = (): void => {
+    // mid-write? abandon the random decision and go watch the message
+    if (attentionActive) {
+      startWatchApproach();
+      return;
+    }
     const roll = Math.random();
     if (roll < 0.26) begin('sit', rand(3, 5));
     else if (roll < 0.46) begin('lie', rand(3, 6));
@@ -370,10 +430,23 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   };
 
   const headWorld = new THREE.Vector3();
+  const attnTo = new THREE.Vector3();
 
   const update = (dt: number, elapsed: number): void => {
     stateTime += dt;
     const t = elapsed;
+
+    // safety net: attention turned on while barking or mid-pose — drop it all
+    // and head for the message edge once the current beat allows
+    if (
+      attentionActive &&
+      state !== 'go-watch' &&
+      state !== 'watch' &&
+      state !== 'admire' &&
+      state !== 'bark'
+    ) {
+      startWatchApproach();
+    }
 
     // pose targets per state, smoothed
     let torsoY = 0.19;
@@ -450,6 +523,62 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
         ring.visible = false;
         arriveThenDecide();
       }
+    } else if (state === 'go-watch') {
+      // trotting to the message edge — normal run pose, slightly more eager
+      const arrived = moveRun(dt, RUN_SPEED * 1.1);
+      legSwing = Math.sin(t * 14) * 0.7;
+      torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.035;
+      headPitch = Math.sin(t * 14) * 0.06;
+      tailSpeed = 10;
+      tailAmp = 0.6;
+      if (arrived || stateTime > stateDuration) begin('watch', 999);
+    } else if (state === 'watch') {
+      // planted at the wedge edge, whole body pivoted toward the pen tip,
+      // nose aimed down at the letters as they appear
+      const to = attnTo.copy(attentionTip).sub(group.position);
+      to.y = 0;
+      const hd = Math.max(0.6, to.length());
+      const desiredYaw = Math.atan2(to.x, to.z);
+      const delta = normAngle(desiredYaw - yaw);
+      yaw += delta * Math.min(1, dt * 2.5);
+      bank += (0 - bank) * Math.min(1, dt * 4);
+      group.rotation.y = yaw;
+      torsoPitch = -0.5;
+      torsoY = 0.27;
+      legPose = 'sit';
+      headPitch =
+        THREE.MathUtils.clamp(Math.atan2(0.42, hd), 0.15, 0.75) +
+        Math.sin(t * 2.2) * 0.03;
+      headYaw = Math.sin(t * 3.1) * 0.06;
+      tailSpeed = 13;
+      tailAmp = 0.72;
+      if (!attentionActive && stateTime > 1.2) begin('admire', rand(2.5, 4));
+    } else if (state === 'admire') {
+      // the message is finished: sit looking it over, then move on
+      const to = attnTo.copy(attentionTip).sub(group.position);
+      to.y = 0;
+      const desiredYaw = Math.atan2(to.x, to.z);
+      const delta = normAngle(desiredYaw - yaw);
+      yaw += delta * Math.min(1, dt * 2);
+      bank += (0 - bank) * Math.min(1, dt * 4);
+      group.rotation.y = yaw;
+      torsoPitch = -0.42;
+      torsoY = 0.26;
+      legPose = 'sit';
+      headPitch = 0.3 + Math.sin(t * 1.7) * 0.06;
+      tailSpeed = 8;
+      tailAmp = 0.55;
+      if (stateTime > stateDuration) {
+        if (Math.random() < 0.5) {
+          // play bow at the finished message — "what did YOU write all this?"
+          begin('bow', 1.5);
+        } else {
+          theta = Math.atan2(group.position.z, group.position.x);
+          ringR = Math.hypot(group.position.x, group.position.z);
+          pickRunTarget();
+          begin('run', 12);
+        }
+      }
     }
 
     // apply smoothed pose
@@ -458,13 +587,22 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     torso.rotation.x += (torsoPitch - torso.rotation.x) * k;
     head.rotation.x += (headPitch - head.rotation.x) * k;
     head.rotation.y += (headYaw - head.rotation.y) * k;
-    // curious head tilt at rest, happy wiggle while sitting
+    // curious head tilt at rest, happy wiggle while sitting or watching
     const headTilt =
-      state === 'sit' || state === 'sniff' || state === 'bow'
+      state === 'sit' ||
+      state === 'sniff' ||
+      state === 'bow' ||
+      state === 'watch' ||
+      state === 'admire'
         ? 0.22
         : Math.sin(t * 0.8) * 0.08;
     head.rotation.z += (headTilt - head.rotation.z) * k;
-    const wiggle = state === 'sit' ? Math.sin(t * 5) * 0.06 : 0;
+    const wiggle =
+      state === 'sit'
+        ? Math.sin(t * 5) * 0.06
+        : state === 'watch'
+          ? Math.sin(t * 7) * 0.05
+          : 0;
     torso.rotation.y += (wiggle - torso.rotation.y) * k;
 
     for (let i = 0; i < legs.length; i++) {
@@ -488,9 +626,17 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     }
     group.rotation.z += (bank - group.rotation.z) * k;
     const earTarget =
-      state === 'run' || state === 'walk-gift' ? Math.sin(t * 14 - 0.7) * 0.3 : 0;
+      state === 'run' || state === 'walk-gift' || state === 'go-watch'
+        ? Math.sin(t * 14 - 0.7) * 0.3
+        : state === 'watch'
+          ? -0.28 // ears perk forward while watching the writing
+          : 0;
     for (const e of ears) e.rotation.x += (earTarget - e.rotation.x) * k;
-    nose.scale.setScalar(state === 'sniff' ? 1 + Math.sin(t * 12) * 0.18 : 1);
+    nose.scale.setScalar(
+      state === 'sniff' || state === 'watch'
+        ? 1 + Math.sin(t * 12) * 0.18
+        : 1,
+    );
     tail.rotation.x = -0.4 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
     tail.rotation.z = Math.sin(t * tailSpeed) * tailAmp;
 
@@ -512,5 +658,5 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     return hits.length > 0 ? hits[0]!.distance : null;
   };
 
-  return { group, update, bark, isBarking: () => ring.visible, hitTest };
+  return { group, update, bark, isBarking: () => ring.visible, hitTest, setAttention };
 }

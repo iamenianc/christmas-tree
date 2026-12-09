@@ -4,6 +4,11 @@ import { surfaceY } from './planet';
 export interface SnowMessage {
   group: THREE.Group;
   update(): void;
+  /** True while the handwriting reveal is still in progress. */
+  isWriting(): boolean;
+  /** World position of the current writing edge; false once writing has ended.
+   *  Before the first update() lands it falls back to the message anchor. */
+  tipWorld(out: THREE.Vector3): boolean;
 }
 
 /** Recipient names come from the URL: each path segment is a name and '-' /
@@ -364,9 +369,14 @@ export function createSnowMessage(
   const start = performance.now();
   let lastUpload = 0;
   const tip = new THREE.Vector3();
+  // writing-edge observability for other actors (the dog watches this)
+  let writing = true;
+  let tipValid = false;
+  const lastTip = new THREE.Vector3();
 
   const update = (): void => {
     const p = Math.min(1, (performance.now() - start) / 1000 / WRITE_SECONDS);
+    writing = p < 1;
     const frac1 = Math.min(1, p * 2);
     const frac2 = Math.max(0, p * 2 - 1);
 
@@ -428,10 +438,22 @@ export function createSnowMessage(
       plane.localToWorld(tip);
       sparkle.position.copy(tip);
       sparkle.visible = true;
+      lastTip.copy(tip);
+      tipValid = true;
     } else {
       sparkle.visible = false;
     }
   };
 
-  return { group, update };
+  return {
+    group,
+    update,
+    isWriting: () => writing,
+    tipWorld: (out: THREE.Vector3): boolean => {
+      if (!writing) return false;
+      if (tipValid) out.copy(lastTip);
+      else out.copy(anchor);
+      return true;
+    },
+  };
 }
