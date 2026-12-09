@@ -173,12 +173,16 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   group.add(ring);
 
   // ---- behavior state machine ----
-  // outside the gift footprint AND outside the snow-message band (3.2-5.8),
-  // so the dog never runs over or stands on the written message
-  const ANNULUS_IN = 6.4;
-  const ANNULUS_OUT = 8.0;
+  // The dog trots along a ring around the tree (3.4-5.2 m), confined to the
+  // angular sector opposite the snow-message wedge. Following the arc (never
+  // a chord) means it can't cut across the message, the gifts or the tree.
+  const ANNULUS_IN = 3.4;
+  const ANNULUS_OUT = 5.2;
   const RUN_SPEED = 2.1;
   const WALK_SPEED = 1.3;
+  // azimuth wedge occupied by the message; the dog's sector is its complement
+  const WEDGE_START = 1.6;
+  const WEDGE_END = Math.PI * 2 - 0.35;
 
   let state: State = 'run';
   let stateTime = 0;
@@ -188,13 +192,31 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   let yaw = 0;
   let bank = 0;
   let audioCtx: AudioContext | null = null;
+  let theta = 2.6;
+  let thetaTarget = 2.6;
+  let ringR = 4.6;
+  let ringTarget = 4.6;
+  let dirSign = 1;
 
   const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
+  const normAngle = (a: number): number => {
+    let x = a;
+    while (x > Math.PI) x -= Math.PI * 2;
+    while (x < -Math.PI) x += Math.PI * 2;
+    return x;
+  };
+
   const pickRunTarget = (): void => {
-    const a = Math.random() * Math.PI * 2;
-    const r = rand(ANNULUS_IN, ANNULUS_OUT);
-    target.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    thetaTarget = rand(WEDGE_START, WEDGE_END);
+    ringTarget = rand(ANNULUS_IN, ANNULUS_OUT);
+    dirSign = Math.random() < 0.5 ? -1 : 1;
+    // put the target ahead along the travel direction so the arc runs forward
+    if (dirSign > 0 && normAngle(thetaTarget - theta) < 0) {
+      thetaTarget += Math.PI * 2;
+    } else if (dirSign < 0 && normAngle(theta - thetaTarget) < 0) {
+      thetaTarget -= Math.PI * 2;
+    }
   };
   pickRunTarget();
 
@@ -255,6 +277,29 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     }
   };
 
+  const moveRun = (dt: number, speed: number): boolean => {
+    // advance along the ring arc, easing the radius toward the target ring
+    const w = speed / Math.max(2, ringR);
+    theta += dirSign * w * dt;
+    ringR += (ringTarget - ringR) * Math.min(1, dt * 2);
+    group.position.set(Math.cos(theta) * ringR, 0, Math.sin(theta) * ringR);
+    const desiredYaw = Math.atan2(
+      -Math.sin(theta) * dirSign,
+      Math.cos(theta) * dirSign,
+    );
+    const delta = normAngle(desiredYaw - yaw);
+    yaw += delta * Math.min(1, dt * 6);
+    bank +=
+      (THREE.MathUtils.clamp(delta * 1.2, -0.25, 0.25) - bank) *
+      Math.min(1, dt * 6);
+    group.rotation.y = yaw;
+    const remaining =
+      dirSign > 0
+        ? normAngle(thetaTarget - theta)
+        : normAngle(theta - thetaTarget);
+    return remaining < 0.12;
+  };
+
   const moveToward = (dt: number, speed: number): boolean => {
     const to = target.clone().sub(group.position);
     to.y = 0;
@@ -288,18 +333,22 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     let tailSpeed = 6;
     let tailAmp = 0.5;
 
-    if (state === 'run' || state === 'walk-gift') {
-      const speed = state === 'run' ? RUN_SPEED : WALK_SPEED;
-      const arrived = moveToward(dt, speed);
+    if (state === 'run') {
+      const arrived = moveRun(dt, RUN_SPEED);
       legSwing = Math.sin(t * 14) * 0.7;
       torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.035;
       headPitch = Math.sin(t * 14) * 0.06;
       tailSpeed = 9;
       tailAmp = 0.6;
-      if (arrived) {
-        if (state === 'walk-gift') begin('sniff', rand(3, 4.5));
-        else arriveThenDecide();
-      }
+      if (arrived) arriveThenDecide();
+    } else if (state === 'walk-gift') {
+      const arrived = moveToward(dt, WALK_SPEED);
+      legSwing = Math.sin(t * 14) * 0.7;
+      torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.035;
+      headPitch = Math.sin(t * 14) * 0.06;
+      tailSpeed = 9;
+      tailAmp = 0.6;
+      if (arrived) begin('sniff', rand(3, 4.5));
     } else if (state === 'sit') {
       torsoPitch = -0.45;
       torsoY = 0.26;
@@ -334,6 +383,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       tailAmp = 0.45;
       if (stateTime > stateDuration) {
         giftSpot = null;
+        // re-sync the arc from wherever the sniff left the dog
+        theta = Math.atan2(group.position.z, group.position.x);
+        ringR = Math.hypot(group.position.x, group.position.z);
         pickRunTarget();
         begin('run', 12);
       }

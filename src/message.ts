@@ -23,9 +23,21 @@ const BANDS: Array<[number, number]> = [
 const GLYPHS: Record<string, { w: number; strokes: number[][][] }> = {
   M: { w: 0.72, strokes: [[[0, 1], [0.12, 0.05], [0.3, 0.8], [0.48, 0.05], [0.6, 1]]] },
   e: {
+    // cursive e: enter up the left, loop over the top, cross the middle,
+    // round the bottom and exit right — one continuous pen stroke
     w: 0.5,
     strokes: [
-      [[0.1, 0.72], [0.28, 0.42], [0.48, 0.52], [0.4, 0.82], [0.16, 0.9], [0.52, 0.78]],
+      [
+        [0.1, 0.9],
+        [0.16, 0.55],
+        [0.32, 0.42],
+        [0.45, 0.52],
+        [0.4, 0.7],
+        [0.22, 0.78],
+        [0.16, 0.88],
+        [0.35, 0.93],
+        [0.52, 0.86],
+      ],
     ],
   },
   r: { w: 0.42, strokes: [[[0.08, 0.95], [0.14, 0.42], [0.26, 0.38], [0.36, 0.46], [0.3, 0.6]]] },
@@ -188,8 +200,8 @@ export function createSnowMessage(
         x += (0.5 * EM + TRACK) * fitScale;
         continue;
       }
-      const jy = (rnd() - 0.5) * 10;
-      const rot = (rnd() - 0.5) * 0.12;
+      const jy = (rnd() - 0.5) * 6;
+      const rot = (rnd() - 0.5) * 0.06;
       ictx.save();
       ictx.translate(x, LINE_Y[li]! + jy);
       ictx.rotate(rot);
