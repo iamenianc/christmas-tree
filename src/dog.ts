@@ -52,29 +52,26 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const tanMat = new THREE.MeshLambertMaterial({ color: TAN });
   const darkMat = new THREE.MeshLambertMaterial({ color: DARK_BROWN });
 
-  // torso: capsule along Z plus curly-fur puffs for the cavoodle cut
+  // torso: one smooth body. The old curly-fur puff cluster read as discrete
+  // blobs against the silhouette; overlapping smooth volumes of the same
+  // material give one continuous sausage-with-rounded-ends shape instead.
   const torso = new THREE.Group();
-  // longer, slimmer torso reads as a dog rather than a plush bear
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.26, 6, 10), bodyMat);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.3, 8, 14), bodyMat);
   body.rotation.x = Math.PI / 2;
   torso.add(body);
-  const puffSpots: Array<[number, number, number, number]> = [
-    [0.07, 0.02, -0.08, 0.06],
-    [-0.07, 0.02, -0.08, 0.06],
-    [0.07, 0.02, 0.06, 0.06],
-    [-0.07, 0.02, 0.06, 0.06],
-    [0, -0.05, -0.02, 0.06],
-    [0.06, 0.0, -0.16, 0.065],
-    [-0.06, 0.0, -0.16, 0.065],
-    [0, 0.03, 0.14, 0.055],
-  ];
-  for (const [x, y, z, r] of puffSpots) {
-    const puff = furPuff(r, BROWN);
-    puff.position.set(x, y, z);
-    torso.add(puff);
-  }
-  const chest = furPuff(0.055, TAN);
-  chest.position.set(0, -0.02, 0.2);
+  // rump and shoulders: gently rounded ends of the same silhouette
+  const rump = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), bodyMat);
+  rump.position.set(0, 0.005, -0.17);
+  rump.scale.set(0.94, 0.92, 1.0);
+  torso.add(rump);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), bodyMat);
+  shoulders.position.set(0, 0.01, 0.17);
+  shoulders.scale.set(0.95, 0.95, 1.0);
+  torso.add(shoulders);
+  // cream chest patch: a shallow cap on the shoulder front, a marking not a ball
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), tanMat);
+  chest.scale.set(0.85, 0.65, 0.4);
+  chest.position.set(0, -0.03, 0.25);
   torso.add(chest);
   // neck bridging torso and head so the head isn't stacked on the body
   const neck = furPuff(0.06, BROWN);
