@@ -1,0 +1,336 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mulberry32 } from './tree';
+
+/**
+ * A small flock: five sheep and two lambs wandering the open snow field.
+ * They roam anywhere on the meadow (soft-stepping around the tree and gift
+ * cluster) at a lazy pace: long grazes, short strolls, the odd rest.
+ */
+
+const WOOL = 0xf2efe6;
+const FACE = 0x5a4c3e;
+const LEG = 0x4a4036;
+
+const ADULTS = 5;
+const LAMBS = 2;
+const ROAM_RADIUS = 12;
+const EXCLUDE_RADIUS = 3.8; // tree skirt + gift cluster
+const WALK_SPEED = 0.22; // metres per second — deliberately unhurried
+
+type State = 'idle' | 'walk' | 'graze' | 'rest';
+
+interface Unit {
+  root: THREE.Group;
+  body: THREE.Group;
+  head: THREE.Group;
+  legA: THREE.Group;
+  legB: THREE.Group;
+  scale: number;
+  state: State;
+  timer: number;
+  heading: number;
+  target: THREE.Vector3;
+  phase: number;
+  hopTimer: number;
+  hopY: number;
+  baseY: number;
+}
+
+function woolGeometry(rand: () => number, s: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // body runs along +Z (the facing direction); x is lateral
+  const puff = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): void => {
+    const g = new THREE.SphereGeometry(r * s, 10, 8);
+    g.scale(sx, sy, sz);
+    g.translate(x * s, y * s, z * s);
+    parts.push(g);
+  };
+  // core barrel of the fleece
+  puff(0.3, 0, 0.36, 0, 0.92, 0.95, 1.3);
+  // shoulder, rump and saddle puffs give the outline a woolly silhouette
+  puff(0.19, 0.1, 0.4, 0.26);
+  puff(0.19, -0.1, 0.4, 0.26);
+  puff(0.2, 0.08, 0.4, -0.27);
+  puff(0.2, -0.08, 0.38, -0.27);
+  puff(0.17, 0.06, 0.56, 0.02);
+  puff(0.15, -0.1, 0.55, -0.05);
+  // tail dock
+  puff(0.09, 0, 0.42, -0.42);
+  for (let i = 0; i < 6; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 0.16 + rand() * 0.14;
+    puff(0.1 + rand() * 0.05, Math.cos(a) * r, 0.42 + rand() * 0.16, Math.sin(a) * r);
+  }
+  return mergeGeometries(parts)!;
+}
+
+function faceGeometry(s: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const skull = new THREE.SphereGeometry(0.115 * s, 10, 8);
+  skull.scale(0.92, 0.95, 1.15);
+  skull.translate(0, 0, 0.1 * s);
+  parts.push(skull);
+  const muzzle = new THREE.SphereGeometry(0.07 * s, 9, 7);
+  muzzle.scale(0.85, 0.8, 1.1);
+  muzzle.translate(0, -0.045 * s, 0.2 * s);
+  parts.push(muzzle);
+  for (const side of [-1, 1]) {
+    const ear = new THREE.SphereGeometry(0.055 * s, 8, 6);
+    ear.scale(1.5, 0.55, 0.9);
+    ear.rotateZ(side * 0.5);
+    ear.translate(side * 0.12 * s, 0.05 * s, 0.06 * s);
+    parts.push(ear);
+  }
+  return mergeGeometries(parts)!;
+}
+
+function capGeometry(s: number): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(0.085 * s, 9, 7);
+  g.scale(1.05, 0.8, 1.05);
+  g.translate(0, 0.075 * s, 0.06 * s);
+  return g;
+}
+
+function legPairGeometry(s: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [x, z] of [
+    [0.13, 0.16],
+    [-0.13, -0.16],
+  ] as Array<[number, number]>) {
+    const g = new THREE.CylinderGeometry(0.032 * s, 0.038 * s, 0.26 * s, 6);
+    g.translate(x * s, -0.13 * s, z * s);
+    parts.push(g);
+  }
+  return mergeGeometries(parts)!;
+}
+
+function shadowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(10,14,26,0.4)');
+  grad.addColorStop(1, 'rgba(10,14,26,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+export interface Flock {
+  group: THREE.Group;
+  update(dt: number, elapsed: number): void;
+}
+
+export function createFlock(): Flock {
+  const rand = mulberry32(20261224);
+  const group = new THREE.Group();
+  const woolMat = new THREE.MeshLambertMaterial({ color: WOOL });
+  const faceMat = new THREE.MeshLambertMaterial({ color: FACE });
+  const legMat = new THREE.MeshLambertMaterial({ color: LEG });
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTexture(),
+    transparent: true,
+    depthWrite: false,
+  });
+
+  const units: Unit[] = [];
+
+  const makeUnit = (scale: number): Unit => {
+    const s = scale;
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+
+    body.add(new THREE.Mesh(woolGeometry(rand, s), woolMat));
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.44 * s, 0.42 * s);
+    head.add(new THREE.Mesh(faceGeometry(s), faceMat));
+    head.add(new THREE.Mesh(capGeometry(s), woolMat));
+    body.add(head);
+
+    // diagonal pairs swing together, like a real trot
+    const legA = new THREE.Group();
+    legA.position.y = 0.26 * s;
+    legA.add(new THREE.Mesh(legPairGeometry(s), legMat));
+    const legB = new THREE.Group();
+    legB.position.y = 0.26 * s;
+    legB.add(new THREE.Mesh(legPairGeometry(s), legMat));
+    // mirror legB so the other diagonal pair sits opposite
+    legB.scale.z = -1;
+    body.add(legA, legB);
+
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55 * s, 16), shadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    root.add(shadow);
+    group.add(root);
+
+    const u: Unit = {
+      root,
+      body,
+      head,
+      legA,
+      legB,
+      scale: s,
+      state: 'idle',
+      timer: rand() * 3,
+      heading: rand() * Math.PI * 2,
+      target: new THREE.Vector3(),
+      phase: rand() * 10,
+      hopTimer: 1 + rand() * 3,
+      hopY: 0,
+      baseY: 0,
+    };
+    units.push(u);
+    return u;
+  };
+
+  const spawnAt = (u: Unit): void => {
+    const a = rand() * Math.PI * 2;
+    const r = 4.6 + rand() * (ROAM_RADIUS - 5.2);
+    u.root.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    u.heading = rand() * Math.PI * 2;
+  };
+
+  for (let i = 0; i < ADULTS; i++) spawnAt(makeUnit(0.9 + rand() * 0.2));
+  for (let i = 0; i < LAMBS; i++) spawnAt(makeUnit(0.55 + rand() * 0.06));
+
+  // Does the straight walk from `from` to `to` cut through the tree cluster?
+  const crossesTree = (from: THREE.Vector3, to: THREE.Vector3): boolean => {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 1e-6) return from.length() < EXCLUDE_RADIUS;
+    let t = -(from.x * dx + from.z * dz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = from.x + dx * t;
+    const cz = from.z + dz * t;
+    return Math.hypot(cx, cz) < EXCLUDE_RADIUS;
+  };
+
+  const pickTarget = (u: Unit): void => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const a = rand() * Math.PI * 2;
+      const r = 4.2 + rand() * (ROAM_RADIUS - 4.6);
+      u.target.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      if (!crossesTree(u.root.position, u.target)) return;
+    }
+    // fallback: step sideways along the exclusion ring
+    const p = u.root.position;
+    u.target.set(-p.z, 0, p.x).normalize().multiplyScalar(EXCLUDE_RADIUS + 1.5);
+  };
+
+  const nextstate = (u: Unit): void => {
+    const roll = rand();
+    if (roll < 0.42) {
+      u.state = 'graze';
+      u.timer = 3 + rand() * 4;
+    } else if (roll < 0.72) {
+      u.state = 'walk';
+      u.timer = 3 + rand() * 4;
+      pickTarget(u);
+    } else if (roll < 0.86) {
+      u.state = 'rest';
+      u.timer = 4 + rand() * 5;
+    } else {
+      u.state = 'idle';
+      u.timer = 2 + rand() * 4;
+    }
+  };
+
+  const update = (dt: number, elapsed: number): void => {
+    for (const u of units) {
+      u.timer -= dt;
+      if (u.timer <= 0) nextstate(u);
+
+      const speed = u.scale < 0.7 ? WALK_SPEED * 1.35 : WALK_SPEED;
+      let moving = false;
+
+      if (u.state === 'walk') {
+        const p = u.root.position;
+        const dx = u.target.x - p.x;
+        const dz = u.target.z - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.25) {
+          u.state = 'idle';
+          u.timer = 1.5 + rand() * 3;
+        } else {
+          const want = Math.atan2(dx, dz);
+          let diff = want - u.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          u.heading += diff * Math.min(1, dt * 3.2);
+          const step = Math.min(dist, speed * dt);
+          p.x += Math.sin(u.heading) * step;
+          p.z += Math.cos(u.heading) * step;
+          moving = true;
+          // stay inside the meadow even if steered off-course
+          const r = Math.hypot(p.x, p.z);
+          if (r > ROAM_RADIUS) {
+            p.x *= ROAM_RADIUS / r;
+            p.z *= ROAM_RADIUS / r;
+            pickTarget(u);
+          }
+          if (r < EXCLUDE_RADIUS * 0.8) {
+            const push = EXCLUDE_RADIUS / Math.max(0.5, r);
+            p.x *= push;
+            p.z *= push;
+            pickTarget(u);
+          }
+        }
+      }
+
+      // legs
+      if (moving) {
+        u.phase += dt * 9;
+        const swing = Math.sin(u.phase) * 0.42;
+        u.legA.rotation.x = swing;
+        u.legB.rotation.x = -swing;
+      } else {
+        u.legA.rotation.x *= Math.max(0, 1 - dt * 6);
+        u.legB.rotation.x *= Math.max(0, 1 - dt * 6);
+      }
+
+      // head: graze dips to the snow with nibble bobs; rest lifts lazily
+      let headPitch = 0;
+      if (u.state === 'graze') {
+        headPitch = -0.85 + Math.sin(elapsed * 6.5 + u.phase) * 0.07;
+      } else if (u.state === 'rest') {
+        headPitch = 0.18;
+      } else if (u.state === 'idle') {
+        headPitch = Math.sin(elapsed * 0.7 + u.phase) * 0.06;
+      }
+      u.head.rotation.x += (headPitch - u.head.rotation.x) * Math.min(1, dt * 5);
+      u.head.rotation.z = Math.sin(elapsed * 0.9 + u.phase * 2) * 0.05;
+
+      // body settle: rests sink, walks bob faintly
+      let bodyY = 0;
+      if (u.state === 'rest') bodyY = -0.13 * u.scale;
+      if (moving) bodyY += Math.sin(u.phase * 2) * 0.008;
+      u.baseY += (bodyY - u.baseY) * Math.min(1, dt * 4);
+
+      // lambs hop now and then while out walking
+      if (u.scale < 0.7 && u.state === 'walk') {
+        u.hopTimer -= dt;
+        if (u.hopTimer <= 0) {
+          u.hopTimer = 1.6 + rand() * 2.6;
+          u.hopY = 0.0001;
+        }
+      }
+      if (u.hopY > 0) {
+        u.hopY += dt * 2.6;
+        if (u.hopY >= 1) u.hopY = 0;
+        else u.body.position.y = u.baseY + Math.sin(u.hopY * Math.PI) * 0.09 * u.scale;
+      } else {
+        u.body.position.y = u.baseY;
+      }
+
+      u.root.rotation.y = u.heading;
+    }
+  };
+
+  return { group, update };
+}

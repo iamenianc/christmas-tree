@@ -3,6 +3,7 @@ import { createTreeScene, type LightingMode, type TreeScene } from './scene';
 import { buildTree } from './tree';
 import { buildDecorations } from './decor';
 import { createDog } from './dog';
+import { createFlock } from './sheep';
 import { createSnow } from './snow';
 import { createSnowMessage } from './message';
 import { createCameraRig } from './cameraRig';
@@ -40,6 +41,9 @@ function main(): void {
   const dog = createDog(decor.giftSpots, treeScene.camera);
   treeScene.scene.add(dog.group);
 
+  const flock = createFlock();
+  treeScene.scene.add(flock.group);
+
   const snow = createSnow(tree.radiusAt);
   treeScene.scene.add(snow.points);
 
@@ -66,6 +70,7 @@ function main(): void {
     elapsed += wallDt;
     decor.update(elapsed, wallDt);
     dog.update(wallDt, elapsed);
+    flock.update(wallDt, elapsed);
     snow.update(wallDt, elapsed);
     message.update();
     // camera transitions run on wall-clock time so slow frames still land on target
@@ -96,9 +101,12 @@ function main(): void {
   };
   treeScene.renderer.setAnimationLoop(frame);
 
-  // perf probe: ?perf=1 exposes the scene for renderer.info measurements
+  // perf probe: ?perf=1 exposes scene handles for measurement and checks
   if (new URLSearchParams(window.location.search).has('perf')) {
-    (window as unknown as Record<string, unknown>).__perf = treeScene;
+    const w = window as unknown as Record<string, unknown>;
+    w.__perf = treeScene;
+    w.__rig = rig;
+    w.__flock = flock;
   }
 
   const resize = (): void => {
