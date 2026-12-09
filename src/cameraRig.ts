@@ -13,7 +13,7 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     id: 'full',
     label: 'Full',
     position: new THREE.Vector3(6.8, 3.6, 8.8),
-    target: new THREE.Vector3(0, 2.1, 0),
+    target: new THREE.Vector3(0, 1.7, 0),
   },
   {
     id: 'star',
