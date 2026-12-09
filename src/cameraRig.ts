@@ -53,6 +53,7 @@ const IDLE_DELAY = 2.2;
 const DRIFT_SPEED = 0.16; // deg-ish per update tick, very subtle
 const AUTO_ORBIT_SPEED = 0.55;
 const TRANSITION_SECONDS = 1.4;
+const PAN_SPEED = 0.9; // camera-truck speed, scaled by pivot distance
 
 // Distance of the default preset from its target; the framing fit-scale is
 // expressed relative to it so portrait phones / narrow windows pull back
@@ -88,6 +89,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   controls.target.copy(CAMERA_PRESETS[0]!.target);
 
   let interacting = false;
+  let pointerHeld = false;
   let idleTime = 0;
   let autoOrbit = false;
   let drift = true;
@@ -138,14 +140,47 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   controls.addEventListener('start', () => {
     userInteracted = true;
     interacting = true;
+    pointerHeld = true;
     idleTime = 0;
     transitionT = 1; // user takes over immediately
     activePreset = null;
   });
   controls.addEventListener('end', () => {
+    pointerHeld = false;
     interacting = false;
     idleTime = 0;
   });
+
+  // ---- WASD panning ----
+  // trucks camera AND pivot together along the view's ground plane, so the
+  // view direction never changes — pure translate, OrbitControls still owns
+  // rotation/zoom. Keys count as user input: they cancel an in-flight
+  // transition and suppress drift/auto-orbit while held.
+  const PAN_KEYS = new Set(['w', 'a', 's', 'd']);
+  const keys = new Set<string>();
+  let keysActive = false;
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (!PAN_KEYS.has(k)) return;
+    keys.add(k);
+    userInteracted = true;
+    idleTime = 0;
+    activePreset = null;
+    if (transitionT < 1) {
+      transitionT = 1; // keys hand control back, like a pointer down
+      controls.enabled = true;
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent): void => {
+    keys.delete(e.key.toLowerCase());
+  };
+  const onBlur = (): void => {
+    keys.clear();
+  };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onBlur);
 
   const goTo = (presetId: string): void => {
     const found = CAMERA_PRESETS.find((p) => p.id === presetId);
@@ -165,6 +200,35 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
   const update = (dt: number, elapsed: number): void => {
+    // WASD pan: translate camera and pivot along the ground-projected view
+    const panDir = new THREE.Vector3();
+    if (keys.size > 0) {
+      keysActive = true;
+      interacting = true;
+      idleTime = 0;
+      const fwd = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0);
+      if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+      fwd.normalize();
+      // screen-right = fwd × up, ground-projected: facing +Z, right is -X
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      if (keys.has('w')) panDir.add(fwd);
+      if (keys.has('s')) panDir.sub(fwd);
+      if (keys.has('d')) panDir.add(right);
+      if (keys.has('a')) panDir.sub(right);
+    } else if (keysActive) {
+      keysActive = false;
+      interacting = pointerHeld; // keys released; keep interacting if dragging
+    }
+    if (panDir.lengthSq() > 1e-6) {
+      panDir.normalize();
+      // speed scales with pivot distance so far views pan over ground fast
+      // and close-ups stay precise
+      const move =
+        PAN_SPEED * Math.max(0.5, camera.position.distanceTo(controls.target)) * dt;
+      camera.position.addScaledVector(panDir, move);
+      controls.target.addScaledVector(panDir, move);
+    }
+
     if (!interacting) idleTime += dt;
 
     if (transitionT < 1) {
@@ -206,6 +270,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   };
 
   const dispose = (): void => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onBlur);
     controls.dispose();
   };
 
