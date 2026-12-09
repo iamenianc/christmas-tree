@@ -16,6 +16,17 @@ export interface DecorBuild {
 const ORNAMENT_COLORS = [0xc8102e, 0xe6b31e, 0xc9ccd6, 0x1e3a8a, 0xf3ead8, 0x8a1f3d];
 const LIGHT_COLORS = [0xffdf9e, 0xffc466, 0xff9d5c, 0xfff3c4, 0xffe9b0];
 
+// Dove parts are identical for every bird — share one instance of each instead
+// of allocating 4 BufferGeometries per dove (each opened present releases ~2).
+// Materials stay per-dove because opacity fades individually.
+const DOVE_BODY_GEO = new THREE.SphereGeometry(0.06, 8, 6);
+const DOVE_HEAD_GEO = new THREE.SphereGeometry(0.035, 8, 6);
+const DOVE_WING_GEOS = [-1, 1].map((side) => {
+  const wg = new THREE.BoxGeometry(0.16, 0.012, 0.08);
+  wg.translate(side * 0.08, 0, 0);
+  return wg;
+});
+
 function starShape(outer: number, inner: number, points = 5): THREE.Shape {
   const shape = new THREE.Shape();
   const step = Math.PI / points;
@@ -287,10 +298,41 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   interface Burst {
     points: THREE.Points;
     vels: Float32Array;
-    light: THREE.PointLight;
+    light: THREE.PointLight | null; // pooled; null if stolen by a newer burst
     t: number;
   }
   const bursts: Burst[] = [];
+
+  // Fixed pool of burst flash lights. Three.js bakes the active point-light
+  // count into every lit material's shader (#define NUM_POINT_LIGHTS); adding
+  // or removing PointLights at runtime forces synchronous recompilation of
+  // every program variant each time the count changes. The pool keeps the
+  // count constant for the app's whole life — idle lights just sit at
+  // intensity 0, costing a few uniform slots but zero recompiles.
+  const BURST_LIGHT_POOL_SIZE = 8;
+  const burstLightPool: THREE.PointLight[] = [];
+  for (let i = 0; i < BURST_LIGHT_POOL_SIZE; i++) {
+    const pl = new THREE.PointLight(0xffd98a, 0, 4, 2);
+    burstLightPool.push(pl);
+    group.add(pl);
+  }
+  const acquireBurstLight = (): THREE.PointLight => {
+    const claimed = new Set(bursts.map((b) => b.light));
+    for (const pl of burstLightPool) {
+      if (pl.intensity <= 0 && !claimed.has(pl)) return pl;
+    }
+    // All busy: take the light from the oldest burst. Its flash faded out at
+    // t=0.8s (particles live to 1.0s), so nothing visible is lost.
+    let oldest: Burst | null = null;
+    for (const b of bursts) if (!oldest || b.t > oldest.t) oldest = b;
+    if (oldest && oldest.light) {
+      const stolen = oldest.light;
+      oldest.light = null;
+      return stolen;
+    }
+    return burstLightPool[0]!;
+  };
+
   const spawnBurst = (pos: THREE.Vector3): void => {
     const n = 36;
     const positions = new Float32Array(n * 3);
@@ -316,10 +358,10 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     });
     const points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
-    const light = new THREE.PointLight(0xffd98a, 6, 4, 2);
+    const light = acquireBurstLight();
+    light.intensity = 6;
     light.position.set(pos.x, pos.y + 0.4, pos.z);
     group.add(points);
-    group.add(light);
     bursts.push({ points, vels, light, t: 0 });
   };
 
@@ -340,17 +382,15 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       transparent: true,
     });
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), mat);
+    const body = new THREE.Mesh(DOVE_BODY_GEO, mat);
     body.scale.set(1, 0.85, 1.5);
     g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mat);
+    const head = new THREE.Mesh(DOVE_HEAD_GEO, mat);
     head.position.set(0, 0.035, 0.08);
     g.add(head);
     const wings: THREE.Mesh[] = [];
-    for (const side of [-1, 1]) {
-      const wg = new THREE.BoxGeometry(0.16, 0.012, 0.08);
-      wg.translate(side * 0.08, 0, 0);
-      const wing = new THREE.Mesh(wg, mat);
+    for (const [sideIdx, side] of [-1, 1].entries()) {
+      const wing = new THREE.Mesh(DOVE_WING_GEOS[sideIdx]!, mat);
       wing.position.set(side * 0.02, 0.02, 0);
       g.add(wing);
       wings.push(wing);
@@ -546,10 +586,9 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       }
       attr.needsUpdate = true;
       (b.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - b.t / 1.0);
-      b.light.intensity = Math.max(0, 6 * (1 - b.t / 0.8));
+      if (b.light) b.light.intensity = Math.max(0, 6 * (1 - b.t / 0.8));
       if (b.t > 1.0) {
         group.remove(b.points);
-        group.remove(b.light);
         b.points.geometry.dispose();
         (b.points.material as THREE.PointsMaterial).dispose();
         bursts.splice(i, 1);
