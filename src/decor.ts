@@ -624,8 +624,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.group.visible = true;
           ga.group.scale.setScalar(0.01);
           ga.bauble.visible = false;
+          // silent respawn: the burst is enough, no chime on spontaneous regen
           spawnBurst(ga.group.position);
-          chime();
           syncSpots();
         }
       } else if (ga.phase === 'regen') {
