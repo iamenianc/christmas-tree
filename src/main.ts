@@ -9,6 +9,7 @@ import { createFootprints } from './footprints';
 import { createGlobe, globeRevealForDistance, GLOBE_CENTER } from './globe';
 import { createSnow } from './snow';
 import { createSnowMessage } from './message';
+import { createGingerbreadHouse } from './gingerbread';
 import { createCameraRig } from './cameraRig';
 import { buildUI } from './ui';
 
@@ -102,6 +103,13 @@ function main(): void {
   // message engraved into the foreground snow over ~15 s
   const message = createSnowMessage(new THREE.Vector3(2.6, 0, 3.6), treeScene.camera);
   treeScene.scene.add(message.group);
+
+  // gingerbread cottage out in the open snow field, lit from within
+  const house = createGingerbreadHouse(
+    new THREE.Vector3(2.5, 0, -14.3),
+    treeScene.camera,
+  );
+  treeScene.scene.add(house.group);
   const attnTip = new THREE.Vector3();
 
   const rig = createCameraRig(treeScene.camera, canvas);
@@ -155,6 +163,7 @@ function main(): void {
     prints.update(wallDt);
     snow.update(wallDt, elapsed);
     message.update();
+    house.update(wallDt, elapsed);
     // camera transitions run on wall-clock time so slow frames still land on target
     rig.update(rawDt, elapsed);
     // fog slides back with the camera so zoomed-out views keep the tree clear
