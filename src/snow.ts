@@ -28,9 +28,9 @@ function flakeTexture(): THREE.CanvasTexture {
 // near view: a compact cloud; full spread: fills the dome (flake count and
 // size grow with it so coverage stays visible from far away)
 const COUNT = 9000;
-const COUNT_NEAR = 1400;
-const HEIGHT = 16;
-const RADIUS = 14;
+const COUNT_NEAR = 2400;
+const HEIGHT = 20;
+const RADIUS = 22;
 const HEIGHT_FAR = 30;
 const RADIUS_FAR = 36;
 const SIZE_NEAR = 0.085;
