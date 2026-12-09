@@ -61,8 +61,17 @@ export interface TreeScene {
   render(): void;
   /** Adaptive quality for slow devices: 1 = cap pixel ratio, 2 = drop bloom, 3 = render below native. */
   setQualityStage(stage: number): void;
+  /** Keep the fog starting beyond the tree however far the camera pulls back. */
+  setFogForDistance(dist: number): void;
   dispose(): void;
 }
+
+// [near, far] at the default camera distance; both slide back with zoom-out
+const MODE_FOG: Record<LightingMode, [number, number]> = {
+  dusk: [14, 26],
+  night: [10, 20],
+  festive: [18, 32],
+};
 
 // Three size tiers of stars over the whole upper hemisphere. fog:false is
 // essential — at 58 m the scene fog would otherwise erase the entire sky.
@@ -235,11 +244,26 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  let fogMode: LightingMode = 'dusk';
+  let fogDist = 11;
+  const applyFog = (): void => {
+    const [n, f] = MODE_FOG[fogMode];
+    const extra = Math.max(0, fogDist - 11);
+    const fog = scene.fog as THREE.Fog;
+    fog.near = n + extra;
+    fog.far = f + extra * 1.6;
+  };
+  const setFogForDistance = (dist: number): void => {
+    fogDist = dist;
+    applyFog();
+  };
+
   const setLightingMode = (mode: LightingMode): void => {
     const p = MODES[mode];
     (scene.background as THREE.Color).set(p.sky);
     (scene.fog as THREE.Fog).color.set(p.sky);
-    (scene.fog as THREE.Fog).far = p.fog;
+    fogMode = mode;
+    applyFog();
     hemi.color.set(p.hemiSky);
     hemi.groundColor.set(p.hemiGround);
     hemi.intensity = p.hemiIntensity;
@@ -276,5 +300,15 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
     renderer.dispose();
   };
 
-  return { scene, camera, renderer, setLightingMode, resize, render, setQualityStage, dispose };
+  return {
+    scene,
+    camera,
+    renderer,
+    setLightingMode,
+    resize,
+    render,
+    setQualityStage,
+    setFogForDistance,
+    dispose,
+  };
 }

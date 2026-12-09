@@ -70,6 +70,10 @@ function main(): void {
     message.update();
     // camera transitions run on wall-clock time so slow frames still land on target
     rig.update(rawDt, elapsed);
+    // fog slides back with the camera so zoomed-out views keep the tree clear
+    treeScene.setFogForDistance(
+      treeScene.camera.position.distanceTo(rig.controls.target),
+    );
     treeScene.render();
 
     sampleFrames++;
