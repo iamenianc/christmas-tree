@@ -8,11 +8,12 @@ export interface Dog {
   hitTest(raycaster: THREE.Raycaster): boolean;
 }
 
-type State = 'run' | 'sit' | 'lie' | 'walk-gift' | 'sniff' | 'bark';
+type State = 'run' | 'sit' | 'lie' | 'walk-gift' | 'sniff' | 'bow' | 'bark';
 
-const BROWN = 0x8a5a33;
-const DARK_BROWN = 0x6b4423;
-const TAN = 0xc9a06a;
+// warmer, creamier coat — soft tones read cuter under cool night light
+const BROWN = 0x96663c;
+const DARK_BROWN = 0x74492a;
+const TAN = 0xd9b98c;
 
 function furPuff(radius: number, color: number): THREE.Mesh {
   return new THREE.Mesh(
@@ -32,7 +33,8 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // torso: capsule along Z plus curly-fur puffs for the cavoodle cut
   const torso = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.2, 6, 10), bodyMat);
+  // rounder, deeper torso: puppy proportions
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.16, 6, 10), bodyMat);
   body.rotation.x = Math.PI / 2;
   torso.add(body);
   const puffSpots: Array<[number, number, number, number]> = [
@@ -62,20 +64,28 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   muzzle.scale.set(0.9, 0.75, 1.1);
   muzzle.position.set(0, -0.02, 0.08);
   head.add(muzzle);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), darkMat);
+  // button nose: bigger and rounder
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), darkMat);
   nose.position.set(0, 0.0, 0.135);
   head.add(nose);
   const ears: THREE.Mesh[] = [];
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const side of [-1, 1]) {
     const ear = furPuff(0.045, DARK_BROWN);
     ear.scale.set(0.5, 1.5, 0.9);
     ear.position.set(side * 0.078, -0.03, -0.01);
     head.add(ear);
     ears.push(ear);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), darkMat);
-    eye.position.set(side * 0.038, 0.02, 0.07);
+    // big glossy eyes with a highlight glint — the main cuteness lever
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), darkMat);
+    eye.position.set(side * 0.04, 0.02, 0.068);
     head.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), glintMat);
+    glint.position.set(side * 0.034, 0.03, 0.08);
+    head.add(glint);
   }
+  // oversized head relative to the body
+  head.scale.setScalar(1.25);
   const topknot = furPuff(0.05, BROWN);
   topknot.position.set(0, 0.09, -0.02);
   head.add(topknot);
@@ -104,11 +114,12 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   for (const [x, z] of legSpots) {
     const hip = new THREE.Group();
     hip.position.set(x, -0.02, z);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.24, 6), tanMat);
-    leg.position.y = -0.12;
+    // stubby legs with big paws: toddler proportions
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.2, 6), tanMat);
+    leg.position.y = -0.1;
     hip.add(leg);
-    const paw = furPuff(0.032, TAN);
-    paw.position.y = -0.225;
+    const paw = furPuff(0.042, TAN);
+    paw.position.y = -0.19;
     hip.add(paw);
     torso.add(hip);
     legs.push(hip);
@@ -215,15 +226,16 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   const arriveThenDecide = (): void => {
     const roll = Math.random();
-    if (roll < 0.3) begin('sit', rand(3, 5));
-    else if (roll < 0.55) begin('lie', rand(3, 6));
-    else if (roll < 0.75 && giftSpots.length > 0) {
+    if (roll < 0.26) begin('sit', rand(3, 5));
+    else if (roll < 0.46) begin('lie', rand(3, 6));
+    else if (roll < 0.64 && giftSpots.length > 0) {
       giftSpot = giftSpots[Math.floor(Math.random() * giftSpots.length)]!.clone();
       // approach from outside the gift ring
       const outward = giftSpot.clone().setY(0).normalize().multiplyScalar(0.55);
       target.copy(giftSpot).add(outward);
       begin('walk-gift', 8);
-    } else {
+    } else if (roll < 0.82) begin('bow', rand(1.2, 1.8));
+    else {
       pickRunTarget();
       begin('run', 12);
     }
@@ -258,7 +270,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     let headPitch = 0;
     let headYaw = 0;
     let legSwing = 0;
-    let legPose: 'swing' | 'sit' | 'lie' = 'swing';
+    let legPose: 'swing' | 'sit' | 'lie' | 'bow' = 'swing';
     let tailSpeed = 6;
     let tailAmp = 0.5;
 
@@ -266,7 +278,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       const speed = state === 'run' ? RUN_SPEED : WALK_SPEED;
       const arrived = moveToward(dt, speed);
       legSwing = Math.sin(t * 14) * 0.7;
-      torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.02;
+      torsoY = 0.3 + Math.abs(Math.sin(t * 14)) * 0.035;
       headPitch = Math.sin(t * 14) * 0.06;
       tailSpeed = 9;
       tailAmp = 0.6;
@@ -289,6 +301,18 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       tailSpeed = 2.5;
       tailAmp = 0.25;
       if (stateTime > stateDuration) arriveThenDecide();
+    } else if (state === 'bow') {
+      // play bow: fronts down, rear up, tail going wild
+      torsoPitch = 0.5;
+      torsoY = 0.28;
+      legPose = 'bow';
+      headPitch = -0.3;
+      tailSpeed = 14;
+      tailAmp = 0.7;
+      if (stateTime > stateDuration) {
+        pickRunTarget();
+        begin('run', 12);
+      }
     } else if (state === 'sniff') {
       headPitch = 0.85 + Math.sin(t * 9) * 0.12;
       headYaw = Math.sin(t * 3.1) * 0.25;
@@ -316,6 +340,14 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     torso.rotation.x += (torsoPitch - torso.rotation.x) * k;
     head.rotation.x += (headPitch - head.rotation.x) * k;
     head.rotation.y += (headYaw - head.rotation.y) * k;
+    // curious head tilt at rest, happy wiggle while sitting
+    const headTilt =
+      state === 'sit' || state === 'sniff' || state === 'bow'
+        ? 0.22
+        : Math.sin(t * 0.8) * 0.08;
+    head.rotation.z += (headTilt - head.rotation.z) * k;
+    const wiggle = state === 'sit' ? Math.sin(t * 5) * 0.06 : 0;
+    torso.rotation.y += (wiggle - torso.rotation.y) * k;
 
     for (let i = 0; i < legs.length; i++) {
       const swing = i % 2 === 0 ? legSwing : -legSwing;
@@ -327,9 +359,13 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
             ? i < 2
               ? 0
               : -1.9
-            : i < 2
-              ? 1.5
-              : -1.5;
+            : legPose === 'bow'
+              ? i < 2
+                ? 0
+                : -0.6
+              : i < 2
+                ? 1.5
+                : -1.5;
       legs[i]!.rotation.x += (targetRot - legs[i]!.rotation.x) * k;
     }
     group.rotation.z += (bank - group.rotation.z) * k;
