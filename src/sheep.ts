@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceY } from './planet';
 import { mulberry32 } from './tree';
+import bleat1Url from './assets/sheep/bleat1.ogg';
+import bleat2Url from './assets/sheep/bleat2.ogg';
+import bleat3Url from './assets/sheep/bleat3.ogg';
 
 /**
  * A small flock: five sheep and two lambs wandering the open snow field.
@@ -18,6 +21,7 @@ const LAMBS = 2;
 const ROAM_RADIUS = 12;
 const EXCLUDE_RADIUS = 3.8; // tree skirt + gift cluster
 const WALK_SPEED = 0.22; // metres per second — deliberately unhurried
+const STARTLE_TIME = 0.7; // seconds a tapped sheep holds its alert head-raise
 
 type State = 'idle' | 'walk' | 'graze' | 'rest';
 
@@ -36,6 +40,7 @@ interface Unit {
   hopTimer: number;
   hopY: number;
   baseY: number;
+  startle: number; // seconds of alert head-raise left after a tap-bleat
 }
 
 function woolGeometry(rand: () => number, s: number): THREE.BufferGeometry {
@@ -122,6 +127,10 @@ function shadowTexture(): THREE.CanvasTexture {
 export interface Flock {
   group: THREE.Group;
   update(dt: number, elapsed: number): void;
+  /** Nearest sheep under the ray (for tap-to-bleat), or null. */
+  hitTest(raycaster: THREE.Raycaster): { unit: Unit; dist: number } | null;
+  /** Cry once; startles the given sheep visually when provided. */
+  bleat(u?: Unit): void;
 }
 
 export function createFlock(): Flock {
@@ -184,6 +193,7 @@ export function createFlock(): Flock {
       hopTimer: 1 + rand() * 3,
       hopY: 0,
       baseY: 0,
+      startle: 0,
     };
     units.push(u);
     return u;
@@ -304,6 +314,12 @@ export function createFlock(): Flock {
       } else if (u.state === 'idle') {
         headPitch = Math.sin(elapsed * 0.7 + u.phase) * 0.06;
       }
+      // tapped: snap the head up in protest, easing back as the startle fades
+      if (u.startle > 0) {
+        u.startle = Math.max(0, u.startle - dt);
+        const p = 1 - u.startle / STARTLE_TIME;
+        headPitch = Math.max(headPitch, 0.55 * Math.sin(p * Math.PI));
+      }
       u.head.rotation.x += (headPitch - u.head.rotation.x) * Math.min(1, dt * 5);
       u.head.rotation.z = Math.sin(elapsed * 0.9 + u.phase * 2) * 0.05;
 
@@ -335,5 +351,65 @@ export function createFlock(): Flock {
     }
   };
 
-  return { group, update };
+  // ---- tap-to-bleat: real sheep samples, lazy-decoded on first cry ----
+  const BLEAT_URLS = [bleat1Url, bleat2Url, bleat3Url];
+  let audioCtx: AudioContext | null = null;
+  let bleatBuffers: AudioBuffer[] | null = null;
+  let lastBleatIdx = -1;
+
+  const hitTest = (
+    raycaster: THREE.Raycaster,
+  ): { unit: Unit; dist: number } | null => {
+    const hits = raycaster.intersectObjects(
+      units.map((u) => u.root),
+      true,
+    );
+    if (hits.length === 0) return null;
+    let node: THREE.Object3D | null = hits[0]!.object;
+    while (node && !units.some((u) => u.root === node)) node = node.parent;
+    const matched = units.find((u) => u.root === node);
+    return matched ? { unit: matched, dist: hits[0]!.distance } : null;
+  };
+
+  const bleat = (u?: Unit): void => {
+    if (u) {
+      u.startle = STARTLE_TIME;
+      // lambs add a little hop on top of the head-raise
+      if (u.scale < 0.7 && u.hopY === 0) u.hopY = 0.0001;
+    }
+    void (async () => {
+      try {
+        audioCtx ??= new AudioContext();
+        if (audioCtx.state === 'suspended') void audioCtx.resume();
+        const ctx = audioCtx;
+        if (!bleatBuffers) {
+          bleatBuffers = await Promise.all(
+            BLEAT_URLS.map(async (url) => {
+              const res = await fetch(url);
+              if (!res.ok) throw new Error(`bleat sample ${res.status}`);
+              return ctx.decodeAudioData(await res.arrayBuffer());
+            }),
+          );
+        }
+        let idx = Math.floor(Math.random() * bleatBuffers.length);
+        if (idx === lastBleatIdx) idx = (idx + 1) % bleatBuffers.length; // no instant repeats
+        lastBleatIdx = idx;
+        const buf = bleatBuffers[idx];
+        if (!buf) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        // lambs cry higher; everyone gets a touch of natural detune
+        src.playbackRate.value =
+          (u && u.scale < 0.7 ? 1.22 : 1) * (0.96 + Math.random() * 0.08);
+        const gain = ctx.createGain();
+        gain.gain.value = 0.8;
+        src.connect(gain).connect(ctx.destination);
+        src.start();
+      } catch {
+        // audio unavailable — the head-raise still reads as a reaction
+      }
+    })();
+  };
+
+  return { group, update, hitTest, bleat };
 }

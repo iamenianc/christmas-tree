@@ -203,7 +203,7 @@ function main(): void {
       ),
       treeScene.camera,
     );
-    // nearest tap wins: baubles hop, gifts open, dog barks
+    // nearest tap wins: baubles hop, gifts open, dog barks, sheep bleat
     const bauble = decor.hitBauble(raycaster);
     if (bauble) {
       decor.bounceBauble(bauble);
@@ -211,8 +211,13 @@ function main(): void {
     }
     const dogDist = dog.hitTest(raycaster);
     const gift = decor.hitGift(raycaster);
-    if (gift && (dogDist === null || gift.dist < dogDist)) decor.open(gift.group);
-    else if (dogDist !== null) dog.bark();
+    const sheep = flock.hitTest(raycaster);
+    const taps: Array<{ dist: number; act: () => void }> = [];
+    if (gift) taps.push({ dist: gift.dist, act: () => decor.open(gift.group) });
+    if (dogDist !== null) taps.push({ dist: dogDist, act: () => dog.bark() });
+    if (sheep) taps.push({ dist: sheep.dist, act: () => flock.bleat(sheep.unit) });
+    taps.sort((a, b) => a.dist - b.dist);
+    taps[0]?.act();
   });
 
   buildUI({
