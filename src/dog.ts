@@ -42,6 +42,7 @@ const TAN = 0xd9b98c;
 const COAT_BASE = new THREE.Color(BROWN);
 const COAT_WARM = new THREE.Color(0xa0693a);
 const COAT_LIGHT = new THREE.Color(0xad7a4a);
+const TAN_C = new THREE.Color(TAN); // tail-tip vertex color
 
 function furPuff(radius: number, color: number): THREE.Mesh {
   return new THREE.Mesh(
@@ -96,46 +97,19 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   cap.scale(0.8, 0.6, 0.32);
   cap.translate(0, -0.03, 0.24);
   creamGeos.push(cap);
-  // Volume sampler instead of rings: rows of evenly-spaced puffs read as
-  // beads on the silhouette. Tufts are stretched along the body axis and
-  // allowed to intersect (spacing rejection at ~0.67 of touching) so they
-  // merge into a connected fur layer with a scalloped edge instead of
-  // scattered studs. Smooth shading: flat facets on small spheres read as
-  // hexagonal knobs. The cream chest is its own dense cluster, not stray
-  // pale spots.
-  const placed: Array<[number, number, number, number]> = [];
-  let attempts = 0;
-  while (placed.length < 55 && attempts < 700) {
-    attempts++;
-    const z = -0.26 + prand() * 0.52;
-    const a = prand() * Math.PI * 2;
+  // Tufted fur: puffs placed in overlapping clumps along the upper back,
+  // shoulders and hips — plus a left-flank cluster so the spine silhouette
+  // holds up from every angle. Clump members sit close enough that their
+  // edges intersect like fur, instead of reading as isolated chips on the
+  // smooth base. Tufts stand proud (shallow embed) so each clump has volume.
+  const addTuft = (z: number, a: number, mul: number): void => {
     const sy = Math.sin(a);
-    if (sy < -0.75) continue; // keep the leg/hip zone clean
-    let r = 0.03 + prand() * prand() * 0.04; // skew small, few big locks
-    // size variance: some locks up 25-40%, others shrunk — irregular clumps
-    // instead of a uniform grid of bubbles
-    r *= prand() < 0.35 ? 1.25 + prand() * 0.15 : 0.6 + prand() * 0.3;
-    // taper the shoulder seam: smaller tufts where the tan bib meets the
-    // coat, so the colors interlock instead of ridge over
-    if (z > 0.02 && sy < -0.15) r *= 0.65;
-    const d = surfR(z) - r * (0.45 + prand() * 0.3); // varied protrusion
-    const x = Math.cos(a) * d;
-    const y = sy * d;
-    let ok = true;
-    for (const [px, py, pz, pr] of placed) {
-      const dx = x - px;
-      const dy = y - py;
-      const dz = z - pz;
-      if (dx * dx + dy * dy + dz * dz < (r + pr) * (r + pr) * 0.45) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) continue;
-    placed.push([x, y, z, r]);
+    if (sy < -0.75) return; // keep the leg/hip zone clean
+    const r = (0.035 + prand() * 0.028) * mul;
+    const d = surfR(z) - r * (0.3 + prand() * 0.25); // proud tufts
     const puff = new THREE.SphereGeometry(r, 8, 7);
-    puff.scale(1, 1, 1.5); // fur lies along the body axis
-    puff.translate(x, y, z);
+    puff.scale(1, 1, 1.4); // fur lies along the body axis
+    puff.translate(Math.cos(a) * d, sy * d, z);
     // per-tuft tonal variation via vertex colors — no extra polygons
     const tint = prand();
     const col = tint < 0.22 ? COAT_WARM : tint < 0.4 ? COAT_LIGHT : COAT_BASE;
@@ -148,7 +122,26 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     }
     puff.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     coatGeos.push(puff);
-  }
+  };
+  const TOP = Math.PI / 2;
+  // upper-back clump along the spine
+  addTuft(-0.02, TOP, 1.3);
+  addTuft(0.06, TOP + 0.25, 1.1);
+  addTuft(-0.1, TOP - 0.2, 1.0);
+  // shoulder clump wrapping both sides
+  addTuft(0.18, TOP - 0.9, 1.2);
+  addTuft(0.15, TOP - 1.5, 1.0);
+  addTuft(0.18, TOP + 0.9, 1.2);
+  addTuft(0.15, TOP + 1.5, 1.0);
+  // hip clump capping the rear and wrapping its sides
+  addTuft(-0.22, TOP, 1.3);
+  addTuft(-0.2, TOP + 0.8, 1.1);
+  addTuft(-0.2, TOP - 0.8, 1.1);
+  // flanks of the spine: balance the silhouette from any camera angle
+  addTuft(-0.04, TOP + 1.2, 1.1);
+  addTuft(0.05, TOP + 1.0, 0.9);
+  addTuft(-0.12, TOP + 1.1, 1.0);
+  addTuft(-0.04, TOP - 1.2, 1.0);
   // cream chest: one dense overlapping cluster, not scattered spots
   for (let i = 0; i < 8; i++) {
     const z = 0.14 + prand() * 0.14;
@@ -225,20 +218,29 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   head.position.set(0, 0.12, 0.22);
   torso.add(head);
 
-  // tail: set low at the rear, angled up — a dog tail, not a bear nub
-  const tail = new THREE.Group();
-  const tailBase = furPuff(0.04, BROWN);
-  tailBase.position.set(0, 0.0, 0.02);
-  tail.add(tailBase);
-  // segments overlap into a single tapered tuft, not a chain of balls
-  const tailMesh = furPuff(0.035, BROWN);
-  tailMesh.position.y = 0.045;
-  tail.add(tailMesh);
-  const tailPom = furPuff(0.024, TAN);
-  tailPom.position.y = 0.085;
-  tail.add(tailPom);
-  tail.position.set(0, 0.05, -0.21);
-  tail.rotation.x = -0.4;
+  // tail: one merged tapered tuft (vertex colors carry the cream tip),
+  // prouder and fuller than the old three-sphere chain
+  const t1 = new THREE.SphereGeometry(0.05, 9, 8);
+  const t2 = new THREE.SphereGeometry(0.04, 8, 7);
+  t2.translate(0, 0.055, -0.02);
+  const t3 = new THREE.SphereGeometry(0.03, 7, 6);
+  t3.translate(0, 0.1, -0.05);
+  const tailGeo = mergeGeometries([t1, t2, t3], false)!;
+  const tpos = tailGeo.getAttribute('position')!;
+  const tcols = new Float32Array(tpos.count * 3);
+  for (let v = 0; v < tpos.count; v++) {
+    const c = tpos.getY(v) > 0.075 ? TAN_C : COAT_BASE;
+    tcols[v * 3] = c.r;
+    tcols[v * 3 + 1] = c.g;
+    tcols[v * 3 + 2] = c.b;
+  }
+  tailGeo.setAttribute('color', new THREE.BufferAttribute(tcols, 3));
+  const tail = new THREE.Mesh(
+    tailGeo,
+    new THREE.MeshLambertMaterial({ vertexColors: true }),
+  );
+  tail.position.set(0, 0.07, -0.23);
+  tail.rotation.x = -0.55;
   torso.add(tail);
 
   // legs with hip pivots so they can swing
@@ -741,7 +743,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
         ? 1 + Math.sin(t * 12) * 0.18
         : 1,
     );
-    tail.rotation.x = -0.4 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
+    tail.rotation.x = -0.6 + Math.sin(t * tailSpeed) * tailAmp * 0.4;
     tail.rotation.z = Math.sin(t * tailSpeed) * tailAmp;
 
     if (ring.visible) {
