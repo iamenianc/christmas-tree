@@ -12,6 +12,10 @@ export function recipientNames(): string[] {
   const params = new URLSearchParams(window.location.search);
   const override = params.get('to') ?? params.get('names');
   if (override !== null && override.trim() !== '') source = override;
+  else if (import.meta.env.BASE_URL !== '/') {
+    // project-page hosts (e.g. github.io/<repo>/) prefix every path
+    source = source.replace(import.meta.env.BASE_URL, '/');
+  }
   const words: string[] = [];
   for (const seg of source.split('/')) {
     let decoded = seg;
