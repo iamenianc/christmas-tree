@@ -38,6 +38,10 @@ type State =
 const BROWN = 0x96663c;
 const DARK_BROWN = 0x74492a;
 const TAN = 0xd9b98c;
+// coat tints: per-tuft vertex colors give depth without extra polygons
+const COAT_BASE = new THREE.Color(BROWN);
+const COAT_WARM = new THREE.Color(0xa0693a);
+const COAT_LIGHT = new THREE.Color(0xad7a4a);
 
 function furPuff(radius: number, color: number): THREE.Mesh {
   return new THREE.Mesh(
@@ -87,9 +91,10 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const coatGeos: THREE.BufferGeometry[] = [];
   const creamGeos: THREE.BufferGeometry[] = [];
   // shallow cream chest cap, merged with the cream chest puffs
+  // shallower than before: the old cap overhung the coat as a ridge
   const cap = new THREE.SphereGeometry(0.08, 12, 10);
-  cap.scale(0.85, 0.65, 0.4);
-  cap.translate(0, -0.03, 0.25);
+  cap.scale(0.8, 0.6, 0.32);
+  cap.translate(0, -0.03, 0.24);
   creamGeos.push(cap);
   // Volume sampler instead of rings: rows of evenly-spaced puffs read as
   // beads on the silhouette. Tufts are stretched along the body axis and
@@ -106,7 +111,13 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     const a = prand() * Math.PI * 2;
     const sy = Math.sin(a);
     if (sy < -0.75) continue; // keep the leg/hip zone clean
-    const r = 0.03 + prand() * prand() * 0.04; // skew small, few big locks
+    let r = 0.03 + prand() * prand() * 0.04; // skew small, few big locks
+    // size variance: some locks up 25-40%, others shrunk — irregular clumps
+    // instead of a uniform grid of bubbles
+    r *= prand() < 0.35 ? 1.25 + prand() * 0.15 : 0.6 + prand() * 0.3;
+    // taper the shoulder seam: smaller tufts where the tan bib meets the
+    // coat, so the colors interlock instead of ridge over
+    if (z > 0.02 && sy < -0.15) r *= 0.65;
     const d = surfR(z) - r * (0.45 + prand() * 0.3); // varied protrusion
     const x = Math.cos(a) * d;
     const y = sy * d;
@@ -125,6 +136,17 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     const puff = new THREE.SphereGeometry(r, 8, 7);
     puff.scale(1, 1, 1.5); // fur lies along the body axis
     puff.translate(x, y, z);
+    // per-tuft tonal variation via vertex colors — no extra polygons
+    const tint = prand();
+    const col = tint < 0.22 ? COAT_WARM : tint < 0.4 ? COAT_LIGHT : COAT_BASE;
+    const n = puff.getAttribute('position')!.count;
+    const cols = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) {
+      cols[v * 3] = col.r;
+      cols[v * 3 + 1] = col.g;
+      cols[v * 3 + 2] = col.b;
+    }
+    puff.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     coatGeos.push(puff);
   }
   // cream chest: one dense overlapping cluster, not scattered spots
@@ -140,7 +162,8 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   }
   const coatMesh = new THREE.Mesh(
     mergeGeometries(coatGeos, false)!,
-    new THREE.MeshLambertMaterial({ color: BROWN }),
+    // vertex colors carry the per-tuft tints; material color stays white
+    new THREE.MeshLambertMaterial({ vertexColors: true }),
   );
   torso.add(coatMesh);
   const creamMesh = new THREE.Mesh(mergeGeometries(creamGeos, false)!, tanMat);
@@ -186,8 +209,18 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   }
   // slight head oversize keeps it charming without plush-toy roundness
   head.scale.setScalar(1.1);
-  const topknot = furPuff(0.04, BROWN);
-  topknot.position.set(0, 0.085, -0.03);
+  // topknot: three small spheres seated on the skull crown (skull is a
+  // 0.085 sphere, so crown sits at y ~0.085 — higher and the tuft floats)
+  const knot1 = new THREE.SphereGeometry(0.034, 8, 7);
+  knot1.translate(0, 0.088, -0.02);
+  const knot2 = new THREE.SphereGeometry(0.026, 7, 6);
+  knot2.translate(0.024, 0.078, -0.042);
+  const knot3 = new THREE.SphereGeometry(0.024, 7, 6);
+  knot3.translate(-0.022, 0.08, -0.045);
+  const topknot = new THREE.Mesh(
+    mergeGeometries([knot1, knot2, knot3], false)!,
+    new THREE.MeshLambertMaterial({ color: BROWN }),
+  );
   head.add(topknot);
   head.position.set(0, 0.12, 0.22);
   torso.add(head);
@@ -197,11 +230,12 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   const tailBase = furPuff(0.04, BROWN);
   tailBase.position.set(0, 0.0, 0.02);
   tail.add(tailBase);
+  // segments overlap into a single tapered tuft, not a chain of balls
   const tailMesh = furPuff(0.035, BROWN);
-  tailMesh.position.y = 0.06;
+  tailMesh.position.y = 0.045;
   tail.add(tailMesh);
-  const tailPom = furPuff(0.028, TAN);
-  tailPom.position.y = 0.12;
+  const tailPom = furPuff(0.024, TAN);
+  tailPom.position.y = 0.085;
   tail.add(tailPom);
   tail.position.set(0, 0.05, -0.21);
   tail.rotation.x = -0.4;
