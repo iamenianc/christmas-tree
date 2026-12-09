@@ -477,7 +477,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       if (arrived) begin('sniff', rand(3, 4.5));
     } else if (state === 'sit') {
       torsoPitch = -0.45;
-      torsoY = 0.26;
+      torsoY = 0.22;
       legPose = 'sit';
       headPitch = -0.15;
       tailSpeed = 4;
@@ -616,7 +616,9 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       let targetRotX = 0;
       let targetRotZ = 0;
       if (legPose === 'swing') targetRotX = swing;
-      else if (legPose === 'sit') targetRotX = i < 2 ? 0 : -0.75;
+      // sit: fronts cancel the torso pitch to stand world-vertical on the
+      // snow; hinds fold to ~-0.95 world so paws rest flat under the belly
+      else if (legPose === 'sit') targetRotX = i < 2 ? 0.45 : -0.5;
       else if (legPose === 'bow') targetRotX = i < 2 ? 0 : 0.5;
       else targetRotZ = side * 1.45;
       legs[i]!.rotation.x += (targetRotX - legs[i]!.rotation.x) * k;
