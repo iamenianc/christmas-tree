@@ -122,10 +122,11 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   addTuft(-0.02, TOP, 1.3);
   addTuft(0.06, TOP + 0.25, 1.1);
   addTuft(-0.1, TOP - 0.2, 1.0);
-  // shoulder clump wrapping both sides
-  addTuft(0.18, TOP - 0.9, 1.2);
+  // shoulder clump wrapping both sides; the front tufts sit lower and back
+  // so they don't swallow the base of the ears
+  addTuft(0.08, TOP - 1.25, 1.05);
   addTuft(0.15, TOP - 1.5, 1.0);
-  addTuft(0.18, TOP + 0.9, 1.2);
+  addTuft(0.08, TOP + 1.25, 1.05);
   addTuft(0.15, TOP + 1.5, 1.0);
   // hip clump capping the rear and wrapping its sides
   addTuft(-0.22, TOP, 1.3);
@@ -136,12 +137,22 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   addTuft(0.05, TOP + 1.0, 0.9);
   addTuft(-0.12, TOP + 1.1, 1.0);
   addTuft(-0.04, TOP - 1.2, 1.0);
-  // cream chest bib: one flattened patch hugging the chest curve. A cluster
-  // of round puffs here read as protruding spheres from side angles.
-  const bib = new THREE.SphereGeometry(0.09, 12, 10);
-  bib.scale(1.0, 0.85, 0.28); // wide, tall, thin — hugs the chest
-  bib.translate(0, -0.05, 0.245);
-  creamGeos.push(bib);
+  // chest ruff: overlapping plump ovals hugging the chest curve. One flat
+  // patch read as a hanging tag, a round-puff cluster as protruding spheres;
+  // overlapping ovals read as chest fur again.
+  const ruff: Array<[number, number, number, number]> = [
+    [0, 0.0, 0.245, 0.055],
+    [0, -0.06, 0.24, 0.05],
+    [-0.045, -0.025, 0.24, 0.042],
+    [0.045, -0.025, 0.24, 0.042],
+    [0, -0.095, 0.225, 0.04],
+  ];
+  for (const [x, y, z, r] of ruff) {
+    const oval = new THREE.SphereGeometry(r, 10, 8);
+    oval.scale(1, 1.15, 0.5); // plump vertical lobe, flattened to the chest
+    oval.translate(x, y, z);
+    creamGeos.push(oval);
+  }
   const coatMesh = new THREE.Mesh(
     mergeGeometries(coatGeos, false)!,
     // vertex colors carry the per-tuft tints; material color stays white
