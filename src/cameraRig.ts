@@ -42,6 +42,8 @@ export interface CameraRig {
   setAutoOrbit(enabled: boolean): void;
   setDrift(enabled: boolean): void;
   getActivePreset(): string | null;
+  /** Re-apply device/orientation framing; only moves the camera pre-interaction. */
+  refit(): void;
   dispose(): void;
 }
 
@@ -49,6 +51,26 @@ const IDLE_DELAY = 2.2;
 const DRIFT_SPEED = 0.16; // deg-ish per update tick, very subtle
 const AUTO_ORBIT_SPEED = 0.55;
 const TRANSITION_SECONDS = 1.4;
+
+// Distance of the default preset from its target; the framing fit-scale is
+// expressed relative to it so portrait phones / narrow windows pull back
+// enough to keep the whole tree AND the snow message in frame.
+const BASE_DIST = 11.28;
+const SCENE_WIDTH = 8.0; // metres of horizontal coverage we must guarantee
+const FOV_V = 46;
+
+function computeFitScale(): number {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const tanH =
+    Math.tan((FOV_V / 2) * (Math.PI / 180)) * Math.max(0.2, aspect);
+  let scale = SCENE_WIDTH / 2 / Math.max(0.05, tanH) / BASE_DIST;
+  scale = Math.max(1, Math.min(2.4, scale));
+  // touch devices get a little extra breathing room
+  if (window.matchMedia('(pointer: coarse)').matches) {
+    scale = Math.min(2.4, scale * 1.1);
+  }
+  return scale;
+}
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElement): CameraRig {
   const controls = new OrbitControls(camera, dom);
@@ -68,6 +90,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let autoOrbit = false;
   let drift = true;
   let activePreset: string | null = 'full';
+  let userInteracted = false;
+  let fitScale = computeFitScale();
+  const scaledPreset = (p: CameraPreset): CameraPreset => ({
+    ...p,
+    position: p.position
+      .clone()
+      .sub(p.target)
+      .multiplyScalar(fitScale)
+      .add(p.target),
+  });
 
   let transitionT = 1;
   let transitionSeconds = TRANSITION_SECONDS;
@@ -84,10 +116,11 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   const INTRO_TARGET = new THREE.Vector3(0.6, 0.6, 1.4);
   camera.position.copy(INTRO_POS);
   controls.target.copy(INTRO_TARGET);
+  const introEnd = scaledPreset(CAMERA_PRESETS[0]!);
   fromPos.copy(INTRO_POS);
   fromTarget.copy(INTRO_TARGET);
-  toPos.copy(CAMERA_PRESETS[0]!.position);
-  toTarget.copy(CAMERA_PRESETS[0]!.target);
+  toPos.copy(introEnd.position);
+  toTarget.copy(introEnd.target);
   transitionT = 0;
   transitionSeconds = INTRO_SECONDS;
   controls.enabled = false;
@@ -101,6 +134,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   );
 
   controls.addEventListener('start', () => {
+    userInteracted = true;
     interacting = true;
     idleTime = 0;
     transitionT = 1; // user takes over immediately
@@ -112,8 +146,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   });
 
   const goTo = (presetId: string): void => {
-    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
+    const found = CAMERA_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    const preset = scaledPreset(found);
     fromPos.copy(camera.position);
     fromTarget.copy(controls.target);
     toPos.copy(preset.position);
@@ -158,6 +193,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     void elapsed;
   };
 
+  const refit = (): void => {
+    fitScale = computeFitScale();
+    if (userInteracted) return;
+    const active =
+      CAMERA_PRESETS.find((p) => p.id === activePreset) ?? CAMERA_PRESETS[0]!;
+    const sp = scaledPreset(active);
+    camera.position.copy(sp.position);
+    controls.target.copy(sp.target);
+  };
+
   const dispose = (): void => {
     controls.dispose();
   };
@@ -173,6 +218,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       drift = enabled;
     },
     getActivePreset: (): string | null => activePreset,
+    refit,
     dispose,
   };
 }

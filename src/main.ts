@@ -94,6 +94,8 @@ function main(): void {
 
   const resize = (): void => {
     treeScene.resize(window.innerWidth, window.innerHeight);
+    // orientation / platform changes re-frame the scene until the user takes over
+    rig.refit();
   };
   window.addEventListener('resize', resize);
   resize();
