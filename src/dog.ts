@@ -293,7 +293,66 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   // The dog trots along a ring around the tree (3.4-5.2 m), confined to the
   // angular sector opposite the snow-message wedge. Following the arc (never
   // a chord) means it can't cut across the message, the gifts or the tree.
-  const ANNULUS_IN = 3.8;
+  // ---- full-body footprint checks ----
+  // This scene has no physics engine: nothing collides physically, so the
+  // only clipping possible is visual overlap. Placement, poses and spawn are
+  // validated against an oriented box spanning chest-to-rear paws (not a
+  // center point — the seated hips extend backward out of it), against gift
+  // footprints padded by a margin. Detail meshes stay non-collidable: the
+  // invisible tap proxy is the only raycast target.
+  const DOG_HALF_LEN = 0.48; // world units, group scale included
+  const DOG_HALF_W = 0.22;
+  const GIFT_HALF = 0.3; // gift box half-extent, padded
+  const obstacles = giftSpots.map((s) => ({
+    x: s.x,
+    z: s.z,
+    hx: GIFT_HALF,
+    hz: GIFT_HALF,
+  }));
+  const footprintHits = (
+    x: number,
+    z: number,
+    yaw0: number,
+    pad: number,
+  ): boolean => {
+    const fx = Math.sin(yaw0);
+    const fz = Math.cos(yaw0);
+    const hl = DOG_HALF_LEN + pad;
+    const hw = DOG_HALF_W + pad;
+    // torso center sits slightly behind the root: chest reaches further
+    const cx = x - fx * 0.08;
+    const cz = z - fz * 0.08;
+    const axes: Array<[number, number]> = [
+      [1, 0],
+      [0, 1],
+      [fx, fz],
+      [fz, -fx],
+    ];
+    for (const o of obstacles) {
+      const dx = cx - o.x;
+      const dz = cz - o.z;
+      let hit = true;
+      // separating-axis test over both boxes' axes
+      for (const [nx, nz] of axes) {
+        const rDog =
+          hl * Math.abs(fx * nx + fz * nz) + hw * Math.abs(fz * nx - fx * nz);
+        const rBox = o.hx * Math.abs(nx) + o.hz * Math.abs(nz);
+        if (Math.abs(dx * nx + dz * nz) >= rDog + rBox) {
+          hit = false;
+          break;
+        }
+      }
+      if (hit) return true;
+    }
+    return false;
+  };
+  const giftOuter = giftSpots.reduce(
+    (m, s) => Math.max(m, Math.hypot(s.x, s.z)),
+    0,
+  );
+  // radial clearance padded by the dog's half width plus the gift footprint:
+  // a narrow agent radius would let the body length clip the gift cluster
+  const ANNULUS_IN = Math.max(3.8, giftOuter + GIFT_HALF + DOG_HALF_W + 0.2);
   const ANNULUS_OUT = 5.2;
   const RUN_SPEED = 2.1;
   const WALK_SPEED = 1.3;
@@ -338,6 +397,24 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     dirSign = thetaTarget >= theta ? 1 : -1;
   };
   pickRunTarget();
+  // spawn/placement check: nudge the ring outward until the footprint clears
+  // the gift footprints, so the dog never spawns halfway into one
+  {
+    const yaw0 = Math.atan2(-Math.sin(theta) * dirSign, Math.cos(theta) * dirSign);
+    let guard = 0;
+    while (
+      ringTarget < ANNULUS_OUT + 1.5 &&
+      footprintHits(
+        Math.cos(theta) * ringTarget,
+        Math.sin(theta) * ringTarget,
+        yaw0,
+        0.15,
+      ) &&
+      guard++ < 24
+    )
+      ringTarget += 0.15;
+    ringR = ringTarget;
+  }
 
   const begin = (next: State, duration: number): void => {
     state = next;
@@ -470,16 +547,50 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
       return;
     }
     const roll = Math.random();
-    if (roll < 0.26) begin('sit', rand(3, 5));
-    else if (roll < 0.46) begin('lie', rand(3, 6));
-    else if (roll < 0.64 && giftSpots.length > 0) {
+    // seated/lying silhouettes extend backward out of the standing footprint:
+    // validate the padded box before posing, and step the root (away from
+    // whatever is in front first) instead of pushing hips into a gift
+    const seat = (): boolean => {
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      const clear = (px: number, pz: number): boolean =>
+        !footprintHits(px, pz, yaw, 0.15);
+      if (clear(group.position.x, group.position.z)) return true;
+      for (const s of [-0.15, -0.3, 0.15, 0.3]) {
+        if (clear(group.position.x + fx * s, group.position.z + fz * s)) {
+          group.position.x += fx * s;
+          group.position.z += fz * s;
+          return true;
+        }
+      }
+      return false;
+    };
+    if (roll < 0.26) {
+      if (seat()) begin('sit', rand(3, 5));
+      else {
+        pickRunTarget();
+        begin('run', 12);
+      }
+    } else if (roll < 0.46) {
+      if (seat()) begin('lie', rand(3, 6));
+      else {
+        pickRunTarget();
+        begin('run', 12);
+      }
+    } else if (roll < 0.64 && giftSpots.length > 0) {
       giftSpot = giftSpots[Math.floor(Math.random() * giftSpots.length)]!.clone();
-      // approach from outside the gift ring
-      const outward = giftSpot.clone().setY(0).normalize().multiplyScalar(0.55);
+      // approach from outside the gift ring, stopping short: snout at the
+      // gift, body clear of its footprint
+      const outward = giftSpot.clone().setY(0).normalize().multiplyScalar(0.8);
       target.copy(giftSpot).add(outward);
       begin('walk-gift', 8);
-    } else if (roll < 0.82) begin('bow', rand(1.2, 1.8));
-    else {
+    } else if (roll < 0.82) {
+      if (seat()) begin('bow', rand(1.2, 1.8));
+      else {
+        pickRunTarget();
+        begin('run', 12);
+      }
+    } else {
       pickRunTarget();
       begin('run', 12);
     }

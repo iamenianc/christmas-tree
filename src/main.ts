@@ -196,6 +196,7 @@ function main(): void {
     w.__flock = flock;
     w.__reindeer = reindeer;
     w.__dog = dog;
+    w.__decor = decor;
   }
 
   const resize = (): void => {
