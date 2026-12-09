@@ -70,10 +70,35 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let activePreset: string | null = 'full';
 
   let transitionT = 1;
+  let transitionSeconds = TRANSITION_SECONDS;
   const fromPos = new THREE.Vector3();
   const fromTarget = new THREE.Vector3();
   let toPos = new THREE.Vector3();
   let toTarget = new THREE.Vector3();
+
+  // launch cinematic: start over the treetop, sweep down into the full view
+  // so the tree and the snow message come into frame together. Any pointer
+  // down hands control back at the current pose.
+  const INTRO_SECONDS = 5;
+  const INTRO_POS = new THREE.Vector3(1.2, 10.2, 3.4);
+  const INTRO_TARGET = new THREE.Vector3(0.6, 0.6, 1.4);
+  camera.position.copy(INTRO_POS);
+  controls.target.copy(INTRO_TARGET);
+  fromPos.copy(INTRO_POS);
+  fromTarget.copy(INTRO_TARGET);
+  toPos.copy(CAMERA_PRESETS[0]!.position);
+  toTarget.copy(CAMERA_PRESETS[0]!.target);
+  transitionT = 0;
+  transitionSeconds = INTRO_SECONDS;
+  controls.enabled = false;
+  dom.addEventListener(
+    'pointerdown',
+    () => {
+      controls.enabled = true;
+      transitionT = 1;
+    },
+    { once: true },
+  );
 
   controls.addEventListener('start', () => {
     interacting = true;
@@ -94,6 +119,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     toPos.copy(preset.position);
     toTarget.copy(preset.target);
     transitionT = 0;
+    transitionSeconds = TRANSITION_SECONDS;
     activePreset = presetId;
     interacting = false;
     idleTime = 0;
@@ -105,11 +131,12 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     if (!interacting) idleTime += dt;
 
     if (transitionT < 1) {
-      transitionT = Math.min(1, transitionT + dt / TRANSITION_SECONDS);
+      transitionT = Math.min(1, transitionT + dt / transitionSeconds);
       const e = smoothstep(transitionT);
       camera.position.lerpVectors(fromPos, toPos, e);
       controls.target.lerpVectors(fromTarget, toTarget, e);
       controls.update();
+      if (transitionT >= 1) controls.enabled = true;
       return;
     }
 

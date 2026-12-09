@@ -387,17 +387,8 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   }
   const gifts: GiftAnim[] = [];
   const giftSpots: THREE.Vector3[] = [];
-  // 27 gifts (3x) on three rings, spread across the sector that stays clear
-  // of the snow-message wedge (1.6 .. 2pi-0.35 rad) and the dog's arc ring
-  const WEDGE_START = 1.6;
-  const WEDGE_SPAN = Math.PI * 2 - 0.35 - WEDGE_START;
-  const GIFT_RINGS = [1.8, 2.5, 3.1];
-  for (let i = 0; i < 27; i++) {
-    const ring = i % 3;
-    const slot = Math.floor(i / 3);
-    const a =
-      WEDGE_START + WEDGE_SPAN * ((slot + 0.5 + ring * 0.22) / 9) + 0.06;
-    const dist = GIFT_RINGS[ring]! + rand() * 0.18;
+
+  const addGift = (i: number, a: number, dist: number): void => {
     const w = 0.34 + rand() * 0.3;
     const h = 0.26 + rand() * 0.3;
     const d = 0.34 + rand() * 0.3;
@@ -443,6 +434,25 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       baubleBaseY: 0.1,
       bounceT: -1,
     });
+  };
+
+  // 27 gifts (3x) on three rings, spread across the sector that stays clear
+  // of the snow-message wedge (1.6 .. 2pi-0.35 rad) and the dog's arc ring
+  const WEDGE_START = 1.6;
+  const WEDGE_SPAN = Math.PI * 2 - 0.35 - WEDGE_START;
+  const GIFT_RINGS = [1.8, 2.5, 3.1];
+  for (let i = 0; i < 27; i++) {
+    const ring = i % 3;
+    const slot = Math.floor(i / 3);
+    const a =
+      WEDGE_START + WEDGE_SPAN * ((slot + 0.5 + ring * 0.22) / 9) + 0.06;
+    addGift(i, a, GIFT_RINGS[ring]! + rand() * 0.18);
+  }
+  // front layer: gifts nestled between the tree skirt and the snow message,
+  // so the foreground reads in layers — message, gifts, tree
+  for (let i = 0; i < 6; i++) {
+    const a = -0.17 + (1.7 / 5) * i;
+    addGift(27 + i, a, 2.25 + rand() * 0.55);
   }
   const baubleToGa = new Map<THREE.Group, GiftAnim>();
   for (const ga of gifts) baubleToGa.set(ga.bauble, ga);
