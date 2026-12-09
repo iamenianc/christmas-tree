@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { surfaceY } from './planet';
 
 /**
- * Footprints pressed into the snow by the dog and the flock. A ring-buffered
- * InstancedMesh: each stamp fades from imprint-shadow to snow colour over its
- * life, so old prints melt away without per-instance alpha sorting.
+ * Footprints pressed into the snow by the dog and the flock. Each print is a
+ * small lathe-built dimple — sunken centre, raised snow rim — lit by the
+ * scene lights so it reads as a real depression, not a flat decal. A ring
+ * buffer fades each print's tint back to snow colour over its life.
  */
 
 const MAX = 480;
 const LIFE_SECONDS = 30;
-const IMPRINT = new THREE.Color(0x9fb4d4);
+const IMPRINT = new THREE.Color(0x7d95bd);
 const SNOW = new THREE.Color(0xdfe9f6);
 
 export interface Footprints {
@@ -19,17 +20,24 @@ export interface Footprints {
   update(dt: number): void;
 }
 
+function dimpleGeometry(): THREE.BufferGeometry {
+  // profile from the sunken centre out to the pushed-up snow rim
+  const pts = [
+    new THREE.Vector2(0.001, -0.028),
+    new THREE.Vector2(0.045, -0.023),
+    new THREE.Vector2(0.075, -0.008),
+    new THREE.Vector2(0.09, 0.008),
+    new THREE.Vector2(0.105, 0.0),
+    new THREE.Vector2(0.12, -0.001),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 14);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createFootprints(): Footprints {
-  const geo = new THREE.PlaneGeometry(0.15, 0.24);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  });
-  const mesh = new THREE.InstancedMesh(geo, mat, MAX);
+  const mesh = new THREE.InstancedMesh(dimpleGeometry(), dimpleMaterial(), MAX);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.renderOrder = 1;
   mesh.frustumCulled = false;
 
   const ages = new Float32Array(MAX).fill(LIFE_SECONDS + 1);
@@ -57,9 +65,10 @@ export function createFootprints(): Footprints {
     const i = cursor;
     cursor = (cursor + 1) % MAX;
     ages[i] = 0;
-    pos.set(x, surfaceY(x, z) + 0.015, z);
+    // sink the dimple so its rim crest sits just proud of the surface
+    pos.set(x, surfaceY(x, z) + 0.004, z);
     q.setFromAxisAngle(up, yaw);
-    m.compose(pos, q, scl.setScalar(scale));
+    m.compose(pos, q, scl.set(scale, scale * 0.8, scale));
     mesh.setMatrixAt(i, m);
   };
 
@@ -85,4 +94,10 @@ export function createFootprints(): Footprints {
   };
 
   return { group, stamp, update };
+}
+
+// lit white diffuse so instanceColor tints exactly and the scene lights
+// shade the dent like real pressed snow
+function dimpleMaterial(): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({ color: 0xffffff });
 }

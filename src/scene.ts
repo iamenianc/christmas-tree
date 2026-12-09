@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makePlanetMesh, surfaceY } from './planet';
+import { makePlanetMesh } from './planet';
 import { mulberry32 } from './tree';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -222,20 +221,6 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
     new THREE.MeshLambertMaterial({ color: 0xdfe9f6, map: speckleTex }),
   );
   scene.add(ground);
-
-  // drifts: low snow mounds outside the dog ring (8 m) breaking the flat field
-  const driftMat = new THREE.MeshLambertMaterial({ color: 0xe9f2fc });
-  const driftGeos: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = srnd() * Math.PI * 2;
-    const r = 9 + srnd() * 9;
-    const geo = new THREE.SphereGeometry(0.9 + srnd() * 1.2, 12, 8);
-    geo.scale(1, 0.22, 1);
-    geo.translate(Math.cos(a) * r, surfaceY(Math.cos(a) * r, Math.sin(a) * r), Math.sin(a) * r);
-    driftGeos.push(geo);
-  }
-  const drifts = mergeGeometries(driftGeos);
-  if (drifts) scene.add(new THREE.Mesh(drifts, driftMat));
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));

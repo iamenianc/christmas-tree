@@ -5,6 +5,7 @@ import { buildDecorations } from './decor';
 import { createDog } from './dog';
 import { createFlock } from './sheep';
 import { createFootprints } from './footprints';
+import { createGlobe, globeRevealForDistance, GLOBE_CENTER } from './globe';
 import { createSnow } from './snow';
 import { createSnowMessage } from './message';
 import { createCameraRig } from './cameraRig';
@@ -48,6 +49,11 @@ function main(): void {
   // footprints trail behind the dog and the flock across the snow
   const prints = createFootprints();
   treeScene.scene.add(prints.group);
+
+  // the whole scene lives inside a giant snow globe; the glass only shows
+  // itself once the camera pulls all the way back
+  const globe = createGlobe();
+  treeScene.scene.add(globe.mesh);
   interface PrintTracker {
     obj: THREE.Object3D;
     lastX: number;
@@ -134,6 +140,9 @@ function main(): void {
     // fog slides back with the camera so zoomed-out views keep the tree clear
     treeScene.setFogForDistance(
       treeScene.camera.position.distanceTo(rig.controls.target),
+    );
+    globe.setReveal(
+      globeRevealForDistance(treeScene.camera.position.distanceTo(GLOBE_CENTER)),
     );
     treeScene.render();
 
