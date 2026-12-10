@@ -438,15 +438,15 @@ export function createSnowFight(): SnowFight {
       [11.4, 1], [11.65, 0.6], [12.2, 0],            // push off the pile, land
       [16.6, 0], [16.9, 0.5], [17.4, 1],
       [18.7, 1], [18.95, 0.6], [19.5, 0],
-      [55.6, 0], [55.9, 0.5], [56.4, 1],
-      [57.7, 1], [57.95, 0.6], [58.6, 0],  // repack for throw 1 (wraps loop)
+      [55.9, 0], [56.2, 0.5], [56.7, 1],
+      [58.0, 1], [58.25, 0.6], [58.9, 0],  // repack for throw 1 (wraps loop)
       [60, 0],
     ]);
     const scoopW = track(tau, [
       [0, 0],
       [10.0, 0], [10.2, 1], [11.1, 1], [11.4, 0],
       [17.4, 0], [17.6, 1], [18.4, 1], [18.7, 0],
-      [56.4, 0], [56.6, 1], [57.4, 1], [57.7, 0],
+      [56.7, 0], [56.9, 1], [57.7, 1], [58.0, 0],
       [60, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
@@ -463,7 +463,7 @@ export function createSnowFight(): SnowFight {
     const crouch = track(tau, [
       [0, 0], [10.0, 0], [10.25, 0.5], [11.05, 0.5], [11.4, 0],
       [17.4, 0], [17.65, 0.55], [18.35, 0.55], [18.7, 0],
-      [56.4, 0], [56.65, 0.45], [57.35, 0.45], [57.7, 0],
+      [56.7, 0], [56.95, 0.45], [57.65, 0.45], [58.0, 0],
       [60, 0],
     ]);
     const pitch = track(tau, [
@@ -484,7 +484,9 @@ export function createSnowFight(): SnowFight {
 
     // throwing arm: wind back, whip, recover; balance arm counters
     const armRTrack = track(tau, [
-      [0, -0.5], [4.2, -0.5], [5.6, -1.75], [6.05, 0.85], [7.4, -0.35],
+      // lifts the ball to eye level and sizes up the target before winding
+      [0, -0.5], [1.4, -0.5], [2.2, -0.95], [3.6, -0.95], [4.2, -0.5],
+      [5.6, -1.75], [6.05, 0.85], [7.4, -0.35],
       [12.25, -0.35], [12.9, -1.8], [13.55, 0.9], [15.0, -0.3],
       [19.6, -0.3], [20.35, -2.0], [22.25, 1.0], [23.8, -0.2],
       [54.5, -0.2], [58.8, -0.5], [60, -0.5],
@@ -507,7 +509,7 @@ export function createSnowFight(): SnowFight {
       (tau < REL1) ||
       (tau > 10.65 && tau < REL2) ||
       (tau > 18.0 && tau < REL3) ||
-      tau > 57.0;
+      tau > 57.3;
     heldBall.visible = heldVisible;
   };
 
@@ -521,22 +523,28 @@ export function createSnowFight(): SnowFight {
       tau > HIT_BASE ? Math.exp(-(tau - HIT_BASE) * 2.2) * Math.sin((tau - HIT_BASE) * 14) * 0.05 : 0;
     const shiver3 =
       tau > HIT_HEAD && tau < HIT_HEAD + 1 ? Math.exp(-(tau - HIT_HEAD) * 3) * Math.sin((tau - HIT_HEAD) * 16) * 0.05 : 0;
+    // startle wiggle when it realises the head is gone — bridges the settle
+    // and the twist so neither reads as dead air
+    const notice =
+      tau > 28.6 && tau < 30.4
+        ? Math.exp(-(tau - 28.6) * 2.5) * Math.sin((tau - 28.6) * 13) * 0.04
+        : 0;
     const lean = track(tau, [
-      [0, 0], [31, 0], [34, 0.16], [37, 0.34], [40, 0.4],
+      [0, 0], [29.5, 0], [32.5, 0.16], [35.5, 0.34], [40, 0.4],
       [46, 0.22], [48.5, 0.06], [50, 0], [60, 0],
     ]);
     baseGroup.rotation.x = lean + wobble2 + shiver3;
-    baseGroup.rotation.z = sway + breathe;
+    baseGroup.rotation.z = sway + breathe + notice;
     baseGroup.position.y = BASE_R * 0.9 - Math.abs(wobble2) * 0.2;
     // the head falls behind: twist a full 180° to face it, fetch it, then twist
     // back while carrying — same arc out and back reads as one continuous motion
     const bodyTurn = track(tau, [
-      [0, 0], [33.5, 0], [38, Math.PI], [41.5, Math.PI], [46, 0], [60, 0],
+      [0, 0], [31, 0], [35.5, Math.PI], [41.5, Math.PI], [46, 0], [60, 0],
     ]);
     snowRoot.rotation.y = snowYaw + bodyTurn;
 
     const reach = track(tau, [
-      [0, 0], [35, 0], [38.5, 1], [40, 1],
+      [0, 0], [34, 0], [37, 1], [40, 1],
       [46, 1], [48.5, 0], [60, 0],
     ]);
     const pat =
