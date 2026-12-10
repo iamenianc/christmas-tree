@@ -565,6 +565,9 @@ export function createSnowFight(): SnowFight {
       )
       .sort((p, q) => p[0] - q[0]);
   }
+  // smooth 0->1->0 window weight with linear fades, for one-off vignettes
+  const win = (t: number, a: number, b: number, fade: number): number =>
+    t <= a || t >= b ? 0 : Math.min(1, (t - a) / fade) * Math.min(1, (b - t) / fade);
   // body shake kicked by each non-fatal head hit (the fourth rides shiver3)
   const hitShake = (t: number, h: number): number => {
     const dt = t - h;
@@ -582,8 +585,8 @@ export function createSnowFight(): SnowFight {
       [18.1, 1], [18.55, 0.55], [19.6, 0],
       [23.0, 0], [23.45, 0.5], [24.5, 1],            // run 3: reload for volley 4
       [25.7, 1], [26.15, 0.55], [27.2, 0],
-      [55.0, 0], [55.45, 0.5], [56.5, 1],            // run 4: reload for next loop's volley 1
-      [57.7, 1], [58.15, 0.55], [59.2, 0],
+      [47.5, 0], [47.95, 0.5], [49.0, 1],            // run 4: reload right after the cooldown vignette
+      [50.2, 1], [50.65, 0.55], [51.7, 0],
       [60, 0],
     ]);
     const scoopW = track(tau, [
@@ -591,7 +594,7 @@ export function createSnowFight(): SnowFight {
       [9.3, 0], [9.55, 1], [10.25, 1], [10.5, 0],
       [16.9, 0], [17.15, 1], [17.85, 1], [18.1, 0],
       [24.5, 0], [24.75, 1], [25.45, 1], [25.7, 0],
-      [56.5, 0], [56.75, 1], [57.45, 1], [57.7, 0],
+      [49.0, 0], [49.25, 1], [49.95, 1], [50.2, 0],
       [60, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
@@ -607,11 +610,11 @@ export function createSnowFight(): SnowFight {
       [0, 0], [9.3, 0], [9.55, 0.5], [10.25, 0.5], [10.5, 0],
       [16.9, 0], [17.15, 0.55], [17.85, 0.55], [18.1, 0],
       [24.5, 0], [24.75, 0.45], [25.45, 0.45], [25.7, 0],
-      [56.5, 0], [56.75, 0.45], [57.45, 0.45], [57.7, 0],
+      [49.0, 0], [49.25, 0.45], [49.95, 0.45], [50.2, 0],
       [60, 0],
     ]);
     const dig = crouch + scoopW; // combined squat-and-dig weight at the pile
-    const headWatch = track(tau, [[34, 0], [36, 0.25], [54, 0.25], [56, 0]]);
+    const headWatch = track(tau, [[34, 0], [36, 0.25], [42, 0.25], [44, 0]]);
 
     // -- idle life: whole cycles per loop keep the seam exact --
     const weightShift = Math.sin((tau / LOOP) * Math.PI * 2);
@@ -674,13 +677,63 @@ export function createSnowFight(): SnowFight {
     legR.knee.rotation.x =
       runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 20 + Math.PI + 0.8))) + crouch * 2.5;
 
+    // -- post-fight cooldown (39.9-55.2): the drama ends and he must NOT stand
+    // frozen — victory hops, an arms shake-out, two empty-handed practice
+    // windmills, an over-shoulder glance that triggers the reload sprint, then
+    // a ball check once packed. Every window dies to zero far from the seam. --
+    const wJump = win(tau, 39.9, 41.7, 0.25);
+    if (wJump > 0) {
+      const hop = Math.abs(Math.sin((tau - 39.9) * (Math.PI / 0.55)));
+      pelvis.position.y += wJump * hop * 0.085;
+      legL.knee.rotation.x += wJump * (0.3 * (1 - hop) + 0.12);
+      legR.knee.rotation.x += wJump * (0.3 * (1 - hop) + 0.12);
+      armR.shoulder.rotation.x += wJump * (-2.7 + 0.15 * Math.sin(tau * 9));
+      armL.shoulder.rotation.x += wJump * (-2.7 + 0.15 * Math.sin(tau * 9 + 1.2));
+      armR.elbow.rotation.x += wJump * -0.15;
+      armL.elbow.rotation.x += wJump * -0.15;
+      chest.rotation.x += wJump * -0.08;
+      neck.rotation.x += wJump * -0.12;
+    }
+    const wShake = win(tau, 41.7, 44.6, 0.35);
+    if (wShake > 0) {
+      const flap = Math.sin((tau - 41.7) * 15);
+      armR.shoulder.rotation.x += wShake * -0.9;
+      armL.shoulder.rotation.x += wShake * -0.9;
+      armR.shoulder.rotation.z += wShake * 0.3 * flap;
+      armL.shoulder.rotation.z -= wShake * 0.3 * flap;
+      armR.elbow.rotation.z += wShake * 0.35 * flap;
+      armL.elbow.rotation.z -= wShake * 0.35 * flap;
+      chest.rotation.y += wShake * 0.1 * Math.sin((tau - 41.7) * 15 + 1.0);
+      headG.rotation.y += wShake * 0.12 * Math.sin((tau - 41.7) * 15 + 0.5);
+    }
+    const wMill1 = win(tau, 44.6, 45.55, 0.14);
+    const wMill2 = win(tau, 45.7, 46.6, 0.14);
+    if (wMill1 > 0 || wMill2 > 0) {
+      const s1 = Math.sin(Math.min(1, Math.max(0, (tau - 44.6) / 0.95)) * Math.PI);
+      const s2 = Math.sin(Math.min(1, Math.max(0, (tau - 45.7) / 0.9)) * Math.PI);
+      const sw = s1 * wMill1 + s2 * 0.85 * wMill2;
+      armR.shoulder.rotation.x += -2.3 * sw;
+      armR.elbow.rotation.x +=
+        wMill1 * (-1.1 + 1.0 * s1) + wMill2 * (-0.9 + 0.85 * s2);
+      armL.shoulder.rotation.x += -0.45 * sw;
+      armL.elbow.rotation.x += -0.3 * sw;
+    }
+    const wGlance = win(tau, 46.8, 47.5, 0.12);
+    neck.rotation.y += wGlance * 0.55;
+    const wCheck = win(tau, 52.8, 55.2, 0.4);
+    if (wCheck > 0) {
+      armR.elbow.rotation.x += -wCheck * 0.55 + wCheck * 0.1 * Math.sin((tau - 52.8) * 6);
+      armL.elbow.rotation.x += -wCheck * 0.3;
+      headG.rotation.x += wCheck * 0.18;
+    }
+
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       tau < REL1 ||
       (tau > 9.9 && tau < REL2) ||
       (tau > 17.5 && tau < REL3) ||
       (tau > 25.1 && tau < REL4) ||
-      tau > 57.1;
+      tau > 49.6;
     heldBall.visible = heldVisible;
   };
 
