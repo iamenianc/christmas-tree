@@ -123,14 +123,10 @@ export function buildUI(handlers: UIHandlers): void {
   // controls start hidden; the restore chip keeps them discoverable
   document.body.classList.add('ui-hidden');
 
-  // ?preview=1 renders a clean frame with a title card for social link previews
+  // ?preview=1 renders a clean text-free scene frame for social link previews
   if (new URLSearchParams(window.location.search).has('preview')) {
+    // the card is a pure scene frame: chrome hidden, no overlay text
     document.body.classList.add('preview-mode');
-    const overlay = el('div', 'preview-overlay');
-    // the card carries exactly one line of text: the greeting itself
-    const title = el('div', 'preview-title', 'Merry Christmas');
-    overlay.appendChild(title);
-    document.body.appendChild(overlay);
   }
 
   const chip = el('button', 'restore-chip', 'Show controls');
