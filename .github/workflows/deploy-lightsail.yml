@@ -1,4 +1,4 @@
-name: Deploy to Lightsail (xmas.mybuggy.dev)
+name: Deploy to Lightsail (xmas.hello-worlds.org)
 
 on:
   push:
@@ -95,7 +95,7 @@ jobs:
       - name: Post-deploy smoke check
         run: |
           LOCAL_JS="$(grep -oE 'assets/index-[^"]+\.js' dist/index.html | head -1)"
-          LIVE_BODY="$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors https://xmas.mybuggy.dev/)"
+          LIVE_BODY="$(curl -sS --retry 3 --retry-delay 2 --retry-all-errors https://xmas.hello-worlds.org/)"
           LIVE_JS="$(printf '%s' "$LIVE_BODY" | grep -oE 'assets/index-[^"]+\.js' | head -1)"
           echo "built:  $LOCAL_JS"
           echo "live:    $LIVE_JS"
@@ -103,9 +103,9 @@ jobs:
             echo "::error::Live site does not reference the freshly built bundle."
             exit 1
           fi
-          CODE="$(curl -sS -o /dev/null -w '%{http_code}' "https://xmas.mybuggy.dev/$LOCAL_JS")"
+          CODE="$(curl -sS -o /dev/null -w '%{http_code}' "https://xmas.hello-worlds.org/$LOCAL_JS")"
           # Full header value (awk $2 would truncate at the space before charset); compare MIME only.
-          CT="$(curl -sSI "https://xmas.mybuggy.dev/$LOCAL_JS" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Tt]ype:[[:space:]]*//p' | head -1)"
+          CT="$(curl -sSI "https://xmas.hello-worlds.org/$LOCAL_JS" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Tt]ype:[[:space:]]*//p' | head -1)"
           echo "asset HTTP $CODE, content-type $CT"
           if [ "$CODE" != "200" ] || [ "${CT%%;*}" != "text/javascript" ]; then
             echo "::error::Entry asset not served correctly."
