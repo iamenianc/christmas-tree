@@ -82,20 +82,20 @@ function computeFitScale(): number {
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElement): CameraRig {
   const controls = new OrbitControls(camera, dom);
-  // Touch devices get an ergonomics pass: swipes TRAVEL, they don't pivot.
-  // One finger pans map-style (every touch gesture translates, so however the
-  // fingers land the view slides instead of spinning); two fingers pan AND
-  // pinch-zoom together. Faster trucks, tighter damping tail, slowed dolly so
-  // incidental pinch drift during a swipe doesn't fight the pan.
+  // Touch devices get an ergonomics pass: two-finger pans and one-finger
+  // orbits that actually keep up with the thumb, and a short damping tail so
+  // gestures feel direct instead of wading through set drying.
   const isTouch = window.matchMedia('(pointer: coarse)').matches;
   controls.enableDamping = true;
-  controls.dampingFactor = isTouch ? 0.22 : 0.065;
+  controls.dampingFactor = isTouch ? 0.16 : 0.065;
   controls.rotateSpeed = isTouch ? 0.9 : 0.55;
-  controls.zoomSpeed = isTouch ? 0.6 : 0.9;
-  controls.panSpeed = isTouch ? 2.8 : 0.6;
-  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-  // ground-plane panning: drags travel along the ground instead of slamming
-  // into the pivot-height clamp
+  controls.zoomSpeed = 0.9;
+  controls.panSpeed = isTouch ? 1.5 : 0.6;
+  // one finger orbits; two fingers pan AND pinch-zoom together (the default
+  // map, stated explicitly so the intent survives future edits). Ground-plane
+  // panning: vertical drags travel along the ground instead of slamming into
+  // the pivot-height clamp, which is what made two-finger swipes feel stuck.
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.screenSpacePanning = false;
   controls.minDistance = 1.1;
   controls.maxDistance = 120;
@@ -155,9 +155,6 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let introActive = false;
   const viewDir = new THREE.Vector3();
   const bankQuat = new THREE.Quaternion();
-  // scratch for the post-update pivot clamp (no per-frame allocation)
-  const preClampTarget = new THREE.Vector3();
-  const clampDelta = new THREE.Vector3();
   const endIntro = (): void => {
     introActive = false;
     camera.up.set(0, 1, 0);
@@ -313,21 +310,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     controls.autoRotate = !interacting && (autoOrbit || (drift && idleEnough));
     controls.autoRotateSpeed = autoOrbit ? AUTO_ORBIT_SPEED : DRIFT_SPEED;
 
-    controls.update();
-
     // keep the pivot inside the scene so panning cannot get lost — the radius
-    // spans the whole action zone (snow fight + reload pile sit at r <= 23.4).
-    // Clamp AFTER update() and shift the camera by the same delta: the
-    // camera->target axis stays rigid, so panning slides along the invisible
-    // wall instead of converting into a pivot.
-    preClampTarget.copy(controls.target);
+    // spans the whole action zone (snow fight + reload pile sit at r <= 23.4)
     controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.1, 6.5);
     const tr = Math.hypot(controls.target.x, controls.target.z);
     if (tr > 26) {
       controls.target.x *= 26 / tr;
       controls.target.z *= 26 / tr;
     }
-    camera.position.add(clampDelta.subVectors(controls.target, preClampTarget));
+
+    controls.update();
     void elapsed;
   };
 
