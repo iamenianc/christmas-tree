@@ -10,6 +10,7 @@ import { createGlobe, globeRevealForDistance, GLOBE_CENTER } from './globe';
 import { createSnow } from './snow';
 import { createSnowMessage } from './message';
 import { createGingerbreadHouse } from './gingerbread';
+import { createSnowFight } from './snowfight';
 import { createCameraRig } from './cameraRig';
 import { buildUI } from './ui';
 
@@ -155,6 +156,11 @@ function main(): void {
   enableShadows(house.group);
   const attnTip = new THREE.Vector3();
 
+  // boy + snowman snowball fight on the rear-left slope, seamless 60 s loop
+  const fight = createSnowFight();
+  treeScene.scene.add(fight.group);
+  enableShadows(fight.group);
+
   const rig = createCameraRig(treeScene.camera, canvas);
   const adaptiveQuality = !new URLSearchParams(window.location.search).has('noadapt');
 
@@ -211,6 +217,7 @@ function main(): void {
     }
     prints.update(wallDt);
     snow.update(wallDt, elapsed);
+    fight.update(elapsed);
     message.update();
     house.update(wallDt, elapsed);
     // camera transitions run on wall-clock time so slow frames still land on target
@@ -276,6 +283,7 @@ function main(): void {
     w.__dog = dog;
     w.__decor = decor;
     w.__snow = snow;
+    w.__fight = fight;
   }
 
   const resize = (): void => {
