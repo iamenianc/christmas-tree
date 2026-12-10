@@ -216,6 +216,9 @@ function main(): void {
     treeScene.setFogForDistance(
       treeScene.camera.position.distanceTo(rig.controls.target),
     );
+    // flakes share the scene fog so distant snow dissolves into the air
+    const sceneFog = treeScene.scene.fog as THREE.Fog | null;
+    if (sceneFog) snow.setFog(sceneFog.near, sceneFog.far, sceneFog.color);
     const reveal = globeRevealForDistance(
       treeScene.camera.position.distanceTo(GLOBE_CENTER),
     );
@@ -269,6 +272,8 @@ function main(): void {
 
   const resize = (): void => {
     treeScene.resize(window.innerWidth, window.innerHeight);
+    // point sprites scale with the device-pixel viewport height
+    snow.setSize(canvas.height);
     // orientation / platform changes re-frame the scene until the user takes over
     rig.refit();
   };
