@@ -433,16 +433,19 @@ export function createSnowFight(): SnowFight {
     // plateau at 1 = parked at the pile; every run term fades out with it
     const dash = track(tau, [
       [0, 0],
-      [9.5, 0], [10.4, 1], [11.7, 1], [12.6, 0],   // repack for throw 2
-      [17.2, 0], [18.1, 1], [19.5, 1], [20.4, 0],  // repack for throw 3
-      [55.3, 0], [56.2, 1], [57.6, 1], [58.5, 0],  // repack for throw 1 (wraps loop)
+      [9.2, 0], [9.5, 0.5], [10.0, 1],               // bolt: sharp first step
+      [11.4, 1], [11.65, 0.6], [12.2, 0],            // push off the pile, land
+      [16.6, 0], [16.9, 0.5], [17.4, 1],
+      [18.7, 1], [18.95, 0.6], [19.5, 0],
+      [55.6, 0], [55.9, 0.5], [56.4, 1],
+      [57.7, 1], [57.95, 0.6], [58.6, 0],  // repack for throw 1 (wraps loop)
       [60, 0],
     ]);
     const scoopW = track(tau, [
       [0, 0],
-      [10.4, 0], [10.65, 1], [11.5, 1], [11.7, 0],
-      [18.1, 0], [18.35, 1], [19.3, 1], [19.5, 0],
-      [56.2, 0], [56.45, 1], [57.4, 1], [57.6, 0],
+      [10.0, 0], [10.2, 1], [11.1, 1], [11.4, 0],
+      [17.4, 0], [17.6, 1], [18.4, 1], [18.7, 0],
+      [56.4, 0], [56.6, 1], [57.4, 1], [57.7, 0],
       [60, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
@@ -452,24 +455,24 @@ export function createSnowFight(): SnowFight {
     // stride envelope peaks mid-dash, zero while parked at the pile or stance;
     // cadence raised for the longer sprint so the stride covers the ground
     const runAmp = Math.sin(Math.PI * Math.min(1, Math.max(0, dash)));
-    const stride = Math.sin(tau * 16);
+    const stride = Math.sin(tau * 18);
     const legSwing = runAmp * 0.75 * stride;
     const armSwing = runAmp * 0.45 * stride;
 
     const crouch = track(tau, [
-      [0, 0], [10.4, 0], [10.7, 0.5], [11.5, 0.5], [11.7, 0],
-      [18.1, 0], [18.4, 0.55], [19.2, 0.55], [19.5, 0],
-      [56.2, 0], [56.5, 0.45], [57.3, 0.45], [57.6, 0],
+      [0, 0], [10.0, 0], [10.25, 0.5], [11.05, 0.5], [11.4, 0],
+      [17.4, 0], [17.65, 0.55], [18.35, 0.55], [18.7, 0],
+      [56.4, 0], [56.65, 0.45], [57.35, 0.45], [57.7, 0],
       [60, 0],
     ]);
     const pitch = track(tau, [
       [0, 0.04], [4.2, 0.04], [5.5, -0.26], [6.1, 0.34], [7.6, 0.04],
-      [12.6, 0.04], [13.2, -0.3], [13.7, 0.4], [15.2, 0.04],
-      [20.5, 0.04], [21.5, -0.44], [22.2, 0.5], [23.6, 0.14], [26.5, 0.04],
+      [12.2, 0.04], [12.65, -0.3], [13.7, 0.4], [15.2, 0.04],
+      [19.5, 0.04], [20.25, -0.44], [22.35, 0.5], [23.6, 0.14], [26.5, 0.04],
       [60, 0.04],
     ]);
     hips.position.y =
-      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(Math.sin(tau * 8)) - scoopW * 0.05;
+      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(Math.sin(tau * 9)) - scoopW * 0.05;
     hips.rotation.x = pitch + runAmp * 0.22 + scoopW * 0.45;
     headG.rotation.x =
       -pitch * 0.5 -
@@ -481,8 +484,8 @@ export function createSnowFight(): SnowFight {
     // throwing arm: wind back, whip, recover; balance arm counters
     const armRTrack = track(tau, [
       [0, -0.5], [4.2, -0.5], [5.6, -1.75], [6.05, 0.85], [7.4, -0.35],
-      [12.7, -0.35], [13.15, -1.8], [13.6, 0.9], [15.0, -0.3],
-      [20.6, -0.3], [21.6, -2.0], [22.25, 1.0], [23.8, -0.2],
+      [12.25, -0.35], [12.9, -1.8], [13.55, 0.9], [15.0, -0.3],
+      [19.6, -0.3], [20.35, -2.0], [22.25, 1.0], [23.8, -0.2],
       [54.5, -0.2], [58.8, -0.5], [60, -0.5],
     ]);
     armR.rotation.x = armRTrack + armSwing + scoopW * 0.55;
@@ -490,8 +493,8 @@ export function createSnowFight(): SnowFight {
     armL.rotation.x =
       track(tau, [
         [0, -0.2], [4.2, -0.2], [5.6, 0.5], [6.1, -0.5], [8, -0.2],
-        [12.7, -0.2], [13.15, 0.55], [13.65, -0.5], [15.2, -0.2],
-        [20.6, -0.2], [21.6, 0.6], [22.3, -0.5], [24, -0.2], [60, -0.2],
+        [12.25, -0.2], [12.85, 0.55], [13.55, -0.5], [15.2, -0.2],
+        [19.6, -0.2], [20.4, 0.6], [21.4, -0.5], [24, -0.2], [60, -0.2],
       ]) -
       armSwing +
       scoopW * 0.55;
@@ -501,9 +504,9 @@ export function createSnowFight(): SnowFight {
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       (tau < REL1) ||
-      (tau > 11.1 && tau < REL2) ||
-      (tau > 18.8 && tau < REL3) ||
-      tau > 56.9;
+      (tau > 10.65 && tau < REL2) ||
+      (tau > 18.0 && tau < REL3) ||
+      tau > 57.0;
     heldBall.visible = heldVisible;
   };
 
