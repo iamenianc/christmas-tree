@@ -78,23 +78,23 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     if (layer === 0) {
       // near heroes live in the inner cylinder so they cross the tree and
       // the cottage from any camera angle — the foreground parallax layer;
-      // pow() biases them toward the trunk where the dark backdrop lives
-      r = 9.5 * Math.pow(Math.random(), 1.6);
+      // area-uniform (sqrt) spacing keeps the fall dispersed, never clumped
+      r = Math.sqrt(Math.random()) * 11;
       y = 1 + Math.random() * (HEIGHT - 1);
       sizes[i] = 0.46 + Math.random() * 0.2;
       softs[i] = 0.22 + Math.random() * 0.16; // slight blur: near depth of field
-      alphas[i] = 0.95;
+      alphas[i] = 0.75;
       stretches[i] = 0.7 + Math.random() * 0.3;
       speeds[i] = 1.0 + Math.random() * 0.5;
     } else if (layer === 1) {
       r =
         Math.random() < 0.68
-          ? 7 * Math.pow(Math.random(), 1.25)
-          : 7 + Math.sqrt(Math.random()) * (RADIUS - 7);
+          ? Math.sqrt(Math.random()) * 8
+          : 8 + Math.sqrt(Math.random()) * (RADIUS - 8);
       y = 0.8 + Math.random() * (HEIGHT - 0.8);
       sizes[i] = 0.24 + Math.random() * 0.1;
       softs[i] = 0.04 + Math.random() * 0.06; // crisp mid field
-      alphas[i] = 0.9;
+      alphas[i] = 0.7;
       stretches[i] = 0.5 + Math.random() * 0.35;
       speeds[i] = 1.2 + Math.random() * 0.6;
     } else {
@@ -102,7 +102,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       y = 0.6 + Math.random() * (HEIGHT - 0.6);
       sizes[i] = 0.13 + Math.random() * 0.07;
       softs[i] = 0.45 + Math.random() * 0.2; // soft distant dust
-      alphas[i] = 0.6;
+      alphas[i] = 0.45;
       stretches[i] = 0.25 + Math.random() * 0.35;
       speeds[i] = 1.4 + Math.random() * 0.7;
     }
@@ -112,7 +112,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     velocities[i * 3 + 1] = -speeds[i]!;
     shades[i] = 1;
     phases[i] = Math.random() * Math.PI * 2;
-    swayAmps[i] = 0.1 + Math.random() * 0.18;
+    swayAmps[i] = 0.12 + Math.random() * 0.22;
     swayFreqs[i] = 0.4 + Math.random() * 0.5;
   }
 
@@ -200,7 +200,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
         core *= mix(0.85, 0.4, vSoft);
         float a = clamp(streak * 0.95 + core * 0.7, 0.0, 1.0) * vAlpha;
         if (a < 0.004) discard;
-        vec3 col = mix(vec3(1.0), uFogColor, vFog * 0.85);
+        // cool moonlit white, not emissive pure white: keeps the fall from glowing
+        vec3 col = mix(vec3(0.84, 0.89, 0.98), uFogColor, vFog * 0.85);
         gl_FragColor = vec4(col, a);
       }
     `,
