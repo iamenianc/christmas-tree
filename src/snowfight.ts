@@ -428,6 +428,7 @@ export function createSnowFight(): SnowFight {
   for (let i = 0; i < 4; i++) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), matBall);
     b.visible = false;
+    b.name = `snowball_${i}`;
     group.add(b);
     balls.push(b);
   }
@@ -471,7 +472,9 @@ export function createSnowFight(): SnowFight {
   const ballTargets = [seatLocal, seatLocal, seatLocal, seatLocal].map((v) =>
     v.clone(),
   );
-  const arcH = [0.9, 1.05, 1.2, 1.35];
+  // Hard, flat pitches: a barely-there rise over the ~3.4 m corridor. The old
+  // 0.9-1.35 sine humps lobbed the balls on obvious parabolas.
+  const arcH = [0.16, 0.2, 0.24, 0.3];
 
   const tmpV = new THREE.Vector3();
 
