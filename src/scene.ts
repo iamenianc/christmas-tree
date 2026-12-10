@@ -215,8 +215,8 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   sctx.fillStyle = '#ffffff';
   sctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 900; i++) {
-    const g = 232 + Math.floor(srnd() * 22);
-    sctx.fillStyle = `rgb(${g},${g + 6},${g + 14})`;
+    const g = 242 + Math.floor(srnd() * 13);
+    sctx.fillStyle = `rgb(${g},${g + 3},${g + 7})`;
     sctx.fillRect(Math.floor(srnd() * 256), Math.floor(srnd() * 256), 2, 2);
   }
   const speckleTex = new THREE.CanvasTexture(speckle);
@@ -225,7 +225,7 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   speckleTex.repeat.set(10, 10);
   speckleTex.colorSpace = THREE.SRGBColorSpace;
   const ground = makePlanetMesh(
-    new THREE.MeshLambertMaterial({ color: 0xdfe9f6, map: speckleTex }),
+    new THREE.MeshLambertMaterial({ color: 0xf5f8fc, map: speckleTex }),
   );
   scene.add(ground);
   const base = makeBase(

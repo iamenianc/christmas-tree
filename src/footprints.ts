@@ -11,7 +11,7 @@ import { surfaceY } from './planet';
 const MAX = 480;
 const LIFE_SECONDS = 30;
 const IMPRINT = new THREE.Color(0x7d95bd);
-const SNOW = new THREE.Color(0xdfe9f6);
+const SNOW = new THREE.Color(0xf5f8fc);
 
 export interface Footprints {
   group: THREE.Group;
