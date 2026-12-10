@@ -253,11 +253,11 @@ export function createSnowFight(): SnowFight {
   );
   const dirToBoy = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
   const perp = new THREE.Vector3(-dirToBoy.z, 0, dirToBoy.x);
-  // resting spot hugging the base so the stick arms can actually grip it
+  // resting spot BEHIND the snowman: the body must twist around to fetch it
   const restPos = new THREE.Vector3(
-    SNOW_X + dirToBoy.x * 1.45 + perp.x * 0.5,
+    SNOW_X - dirToBoy.x * 1.45 + perp.x * 0.5,
     0,
-    SNOW_Z + dirToBoy.z * 1.45 + perp.z * 0.5,
+    SNOW_Z - dirToBoy.z * 1.45 + perp.z * 0.5,
   );
   restPos.y = surfaceY(restPos.x, restPos.z) + HEAD_R * 0.78;
 
@@ -280,11 +280,10 @@ export function createSnowFight(): SnowFight {
   const fallSamples: Array<{ t: number; p: THREE.Vector3; rx: number; rz: number }> = [];
   {
     const p = seatLocal.clone();
-    // struck by the incoming snowball: a glancing blow knocks the head up and
-    // sideways off the seat — mostly perpendicular deflection, barely drifting
-    // toward the thrower, with enough pop to read as a hard hit
-    const v = dirToBoy.clone().multiplyScalar(0.55).addScaledVector(perp, -1.55);
-    v.y = 2.9;
+    // struck head-on by the incoming snowball: knocked UP and BACKWARD, away
+    // from the thrower, with a sideways slice and enough pop to read as a hit
+    const v = dirToBoy.clone().multiplyScalar(-1.15).addScaledVector(perp, -1.1);
+    v.y = 2.8;
     let rx = 0;
     let rz = 0;
     let bounces = 0;
@@ -529,6 +528,12 @@ export function createSnowFight(): SnowFight {
     baseGroup.rotation.x = lean + wobble2 + shiver3;
     baseGroup.rotation.z = sway + breathe;
     baseGroup.position.y = BASE_R * 0.9 - Math.abs(wobble2) * 0.2;
+    // the head falls behind: twist a full 180° to face it, fetch it, then twist
+    // back while carrying — same arc out and back reads as one continuous motion
+    const bodyTurn = track(tau, [
+      [0, 0], [33.5, 0], [38, Math.PI], [41.5, Math.PI], [46, 0], [60, 0],
+    ]);
+    snowRoot.rotation.y = snowYaw + bodyTurn;
 
     const reach = track(tau, [
       [0, 0], [35, 0], [38.5, 1], [40, 1],
@@ -573,12 +578,14 @@ export function createSnowFight(): SnowFight {
       const camYaw = Math.atan2(8.0 - hp.x, 10.8 - hp.z);
       hry = snowYaw + (camYaw - snowYaw) * k;
     } else if (tau < 48) {
-      // carried: rest -> arc over the gap -> seat
+      // carried: rest -> bow around the shoulder side and over the top -> seat;
+      // the wide hump (sin^0.75) keeps the head clear of the body in transit
       const u = ease((tau - 40) / 8);
+      const bump = Math.sin(u * Math.PI) ** 0.75;
       hp = restPos
         .clone()
         .lerp(seatLocal, u)
-        .add(tmpV.set(0, Math.sin(u * Math.PI) * 1.15, 0));
+        .add(tmpV.set(perp.x * bump * 0.7, bump * 1.3, perp.z * bump * 0.7));
       hrx = -1.05 * (1 - u);
       hrz = 0;
       hry = snowYaw;
