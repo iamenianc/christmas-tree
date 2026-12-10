@@ -3,8 +3,8 @@ import { DOME_R, SEAM_Y, surfaceY } from './planet';
 
 export type SnowDensity = 'off' | 'light' | 'medium' | 'heavy';
 
-/** Default flake density; medium is a denser fall than the old near cloud. */
-export const DEFAULT_SNOW_DENSITY: SnowDensity = 'medium';
+/** Default flake density; the fall starts as a light whisper by default. */
+export const DEFAULT_SNOW_DENSITY: SnowDensity = 'light';
 
 export interface Snowfall {
   points: THREE.Points;
@@ -18,6 +18,8 @@ export interface Snowfall {
   setSize(heightPx: number): void;
   /** Keep flake aerial perspective synced with the scene fog. */
   setFog(near: number, far: number, color: THREE.Color): void;
+  /** 0..1 appearance gate: the fall stays hidden while viewing from afar. */
+  setAppear(t: number): void;
 }
 
 // Fewer, larger, slower flakes read far better than a dense mist of tiny
@@ -208,6 +210,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
 
   let spread = 0;
   let density: SnowDensity = DEFAULT_SNOW_DENSITY;
+  let appear = 0;
   let curR = RADIUS;
   let curH = HEIGHT;
 
@@ -254,6 +257,11 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     fogRange.set(near, far);
     // the shader outputs display-referred colour, so hand it sRGB fog
     fogColor.copy(color).convertLinearToSRGB();
+  };
+
+  const setAppear = (t: number): void => {
+    appear = Math.max(0, Math.min(1, t));
+    glintUniforms.uGate.value = appear;
   };
 
   const update = (dt: number, elapsed: number): void => {
@@ -327,7 +335,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
         (1 - rt) *
         (1 - rt) *
         (1 - vt) *
-        (1 - dt2);
+        (1 - dt2) *
+        appear;
       sarr[i] = shade;
     }
     posAttr.needsUpdate = true;
@@ -337,7 +346,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   };
 
   // sparse sparkle where moonlight catches the snow crust
-  const glintUniforms = { uTime: { value: 0 } };
+  const glintUniforms = { uTime: { value: 0 }, uGate: { value: 0 } };
   const glintCount = 220;
   const gPos = new Float32Array(glintCount * 3);
   const gPhase = new Float32Array(glintCount);
@@ -366,13 +375,14 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       attribute float aPhase;
       attribute float aSize;
       uniform float uTime;
+      uniform float uGate;
       varying float vAlpha;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = min(26.0, aSize * (55.0 / max(0.1, -mv.z)));
         float s = sin(uTime * (0.8 + fract(aPhase) * 0.7) + aPhase * 6.2831);
-        vAlpha = pow(max(0.0, s), 10.0);
+        vAlpha = pow(max(0.0, s), 10.0) * uGate;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -392,5 +402,5 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   // establish the chosen fall before the first frame
   applyDensity();
 
-  return { points, glints, update, setDensity, setSpread, setSize, setFog };
+  return { points, glints, update, setDensity, setSpread, setSize, setFog, setAppear };
 }

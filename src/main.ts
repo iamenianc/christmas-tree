@@ -162,6 +162,10 @@ function main(): void {
   let lastTime = performance.now();
   let warmupFrames = 0;
   let bootDismissed = false;
+  // snow stays hidden while viewing from afar; once the camera has descended
+  // into the scene the fall fades in and latches on for the rest of the session
+  let snowLatched = false;
+  let snowAppear = 0;
   // adaptive quality: shed resolution, then bloom, on persistently slow devices
   let qualityStage = 0;
   let sampleFrames = 0;
@@ -219,6 +223,13 @@ function main(): void {
     // flakes share the scene fog so distant snow dissolves into the air
     const sceneFog = treeScene.scene.fog as THREE.Fog | null;
     if (sceneFog) snow.setFog(sceneFog.near, sceneFog.far, sceneFog.color);
+    if (treeScene.camera.position.distanceTo(rig.controls.target) < 40) {
+      snowLatched = true;
+    }
+    if (snowLatched && snowAppear < 1) {
+      snowAppear = Math.min(1, snowAppear + wallDt / 2.2);
+      snow.setAppear(snowAppear * snowAppear * (3 - 2 * snowAppear));
+    }
     const reveal = globeRevealForDistance(
       treeScene.camera.position.distanceTo(GLOBE_CENTER),
     );
