@@ -134,6 +134,36 @@ export function createSnowFight(): SnowFight {
   heldBall.position.y = -0.44;
   armR.add(heldBall);
 
+  // ---------------- reload pile ----------------
+  // loose snow a short dash behind the boy's stance; he sprints here to repack
+  // between volleys instead of balls materialising in his mitt
+  const backDir = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
+  const PILE_X = BOY_X + backDir.x * 1.8;
+  const PILE_Z = BOY_Z + backDir.z * 1.8;
+  // stopping point at the near rim of the mound so boots stay clear of it
+  const SCOOP_X = PILE_X - backDir.x * 0.55;
+  const SCOOP_Z = PILE_Z - backDir.z * 0.55;
+  // yaw offset that turns the boy toward (and back from) the pile mid-dash
+  const pileYawDelta = (() => {
+    const py = Math.atan2(SCOOP_X - BOY_X, SCOOP_Z - BOY_Z);
+    let d = py - boyYaw;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  })();
+
+  const snowPile = new THREE.Group();
+  snowPile.position.set(PILE_X, surfaceY(PILE_X, PILE_Z), PILE_Z);
+  const pileMound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), matSnowBody);
+  pileMound.scale.set(1.15, 0.5, 1);
+  pileMound.position.y = 0.05;
+  snowPile.add(pileMound);
+  const pileLump = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), matSnowBody);
+  pileLump.scale.set(1, 0.62, 1);
+  pileLump.position.set(-backDir.x * 0.32, 0.12, -backDir.z * 0.32);
+  snowPile.add(pileLump);
+  group.add(snowPile);
+
   const makeLeg = (side: number): THREE.Group => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.1, 0.02, 0);
@@ -164,6 +194,16 @@ export function createSnowFight(): SnowFight {
   const baseMesh = new THREE.Mesh(new THREE.SphereGeometry(BASE_R, 16, 12), matSnowBody);
   baseMesh.position.y = BASE_R * 0.1;
   baseGroup.add(baseMesh);
+
+  // three coal buttons down the belly, parented to the torso so they lean
+  // and sway with it; sunk ~0.03 into the sphere so they read as studs
+  for (const h of [0.34, 0.02, -0.3]) {
+    const u = new THREE.Vector3(0, h, Math.sqrt(BASE_R * BASE_R - h * h)).normalize();
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), matCoal);
+    btn.position.copy(u).multiplyScalar(BASE_R - 0.035);
+    btn.position.y += BASE_R * 0.1; // torso centre sits a touch above the pivot
+    baseGroup.add(btn);
+  }
 
   const makeStick = (side: number): THREE.Group => {
     const shoulder = new THREE.Group();
@@ -202,10 +242,13 @@ export function createSnowFight(): SnowFight {
   carrot.rotation.x = Math.PI / 2;
   snHead.add(carrot);
 
-  // seated head transform in fight-local space (incl. snowman yaw)
+  // seated head transform in fight-local space (incl. snowman yaw). The body
+  // sphere's apex sits at BASE_R*2.0 above the ground contact; lifting the head
+  // centre HEAD_R*0.62 above that leaves only a shallow dish of overlap
+  // instead of swallowing half the head
   const seatLocal = new THREE.Vector3(
     SNOW_X + Math.sin(snowYaw) * 0,
-    snowRoot.position.y + BASE_R * 0.9 + BASE_R * 0.78 + HEAD_R * 0.62,
+    snowRoot.position.y + BASE_R * 2.0 + HEAD_R * 0.62,
     SNOW_Z,
   );
   const dirToBoy = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
@@ -243,27 +286,36 @@ export function createSnowFight(): SnowFight {
     let rx = 0;
     let rz = 0;
     let bounces = 0;
+    let settledT: number | null = null; // when the head stopped bouncing
     const dt = 1 / 60;
     for (let t = HIT_HEAD; t <= FALL_END + 1e-6; t += dt) {
       fallSamples.push({ t, p: p.clone(), rx, rz });
       if (t < FALL_END) {
         v.y -= 7.2 * dt;
         p.addScaledVector(v, dt);
-        // tumbling slows as the head settles into its roll
-        const spin = bounces >= 2 ? Math.max(0, 1 - (t - (FALL_END - 1.6)) / 1.0) : 1;
+        const floor = surfaceY(p.x, p.z) + HEAD_R * 0.78;
+        if (p.y < floor) {
+          p.y = floor;
+          if (bounces < 2) {
+            v.y = -v.y * 0.42;
+            v.x *= 0.72;
+            v.z *= 0.72;
+            bounces++;
+          } else {
+            // settled: stop bouncing, bleed off horizontal speed
+            if (settledT === null) settledT = t;
+            v.y = 0;
+            v.x *= 0.9;
+            v.z *= 0.9;
+          }
+        }
+        // tumbling slows once the head is settled, not mid-air
+        const spin = settledT !== null ? Math.max(0, 1 - (t - settledT) / 1.2) : 1;
         rx -= 1.7 * dt * spin;
         rz += 1.1 * dt * spin;
-        const floor = surfaceY(p.x, p.z) + HEAD_R * 0.78;
-        if (p.y < floor && bounces < 2) {
-          p.y = floor;
-          v.y = -v.y * 0.42;
-          v.x *= 0.72;
-          v.z *= 0.72;
-          bounces++;
-        }
-        // after the last bounce, roll toward the resting spot
-        if (bounces >= 2) {
-          const k = Math.min(1, (t - (FALL_END - 1.6)) / 1.6);
+        // settled heads roll gently toward the resting spot beside the base
+        if (settledT !== null) {
+          const k = Math.min(1, (t - settledT) / 2.2);
           p.x += (restPos.x - p.x) * Math.min(1, dt * 3 * k);
           p.z += (restPos.z - p.z) * Math.min(1, dt * 3 * k);
           p.y = Math.max(p.y, surfaceY(p.x, p.z) + HEAD_R * 0.86);
@@ -348,47 +400,109 @@ export function createSnowFight(): SnowFight {
 
   const tmpV = new THREE.Vector3();
 
+  // scratch for the stick-arm carry solve (no per-frame allocation)
+  const UP_Y = new THREE.Vector3(0, 1, 0);
+  const tmpShoulder = new THREE.Vector3();
+  const tmpHeadW = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const tmpEuler = new THREE.Euler();
+  const qAuthored = new THREE.Quaternion();
+  const qAimL = new THREE.Quaternion();
+  const qAimR = new THREE.Quaternion();
+  const qParentInv = new THREE.Quaternion();
+
+  // orient a shoulder group's local +Y (the stick) at a fight-local target
+  const aimStickAt = (
+    shoulder: THREE.Group,
+    target: THREE.Vector3,
+    out: THREE.Quaternion,
+  ): void => {
+    shoulder.getWorldPosition(tmpShoulder);
+    tmpHeadW.copy(target);
+    group.localToWorld(tmpHeadW);
+    tmpDir.subVectors(tmpHeadW, tmpShoulder).normalize();
+    out.setFromUnitVectors(UP_Y, tmpDir);
+    // world orientation -> shoulder's parent (baseGroup) local frame
+    baseGroup.getWorldQuaternion(qParentInv).invert();
+    out.premultiply(qParentInv);
+  };
+
   // ---------------- pose application ----------------
   const boyJoints = (tau: number): void => {
+    // -- reload dashes: sprint to the snow pile behind, scoop, sprint back --
+    // plateau at 1 = parked at the pile; every run term fades out with it
+    const dash = track(tau, [
+      [0, 0],
+      [9.6, 0], [10.4, 1], [11.8, 1], [12.6, 0],   // repack for throw 2
+      [17.4, 0], [18.2, 1], [19.7, 1], [20.5, 0],  // repack for throw 3
+      [55.7, 0], [56.5, 1], [57.8, 1], [58.6, 0],  // repack for throw 1 (wraps loop)
+      [60, 0],
+    ]);
+    const scoopW = track(tau, [
+      [0, 0],
+      [10.4, 0], [10.7, 1], [11.5, 1], [11.8, 0],
+      [18.2, 0], [18.5, 1], [19.4, 1], [19.7, 0],
+      [56.5, 0], [56.8, 1], [57.6, 1], [57.9, 0],
+      [60, 0],
+    ]);
+    const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
+    const bz = BOY_Z + (SCOOP_Z - BOY_Z) * dash;
+    boyRoot.position.set(bx, surfaceY(bx, bz), bz);
+    boyRoot.rotation.y = boyYaw + pileYawDelta * dash;
+    // stride envelope peaks mid-dash, zero while parked at the pile or stance
+    const runAmp = Math.sin(Math.PI * Math.min(1, Math.max(0, dash)));
+    const stride = Math.sin(tau * 12);
+    const legSwing = runAmp * 0.65 * stride;
+    const armSwing = runAmp * 0.4 * stride;
+
     const crouch = track(tau, [
-      [0, 0], [10, 0], [11.2, 0.5], [12.6, 0.5], [13.2, 0],
-      [18.6, 0], [19.6, 0.55], [21.4, 0.55], [22, 0],
-      [54.5, 0], [55.6, 0.45], [58.6, 0.45], [60, 0],
+      [0, 0], [10.4, 0], [10.8, 0.5], [11.5, 0.5], [11.8, 0],
+      [18.2, 0], [18.6, 0.55], [19.4, 0.55], [19.7, 0],
+      [56.5, 0], [56.9, 0.45], [57.5, 0.45], [57.8, 0],
+      [60, 0],
     ]);
     const pitch = track(tau, [
       [0, 0.04], [4.2, 0.04], [5.5, -0.26], [6.1, 0.34], [7.6, 0.04],
-      [12.2, 0.04], [13.1, -0.3], [13.7, 0.4], [15.2, 0.04],
-      [19.8, 0.04], [21.5, -0.44], [22.2, 0.5], [23.6, 0.14], [26.5, 0.04],
-      [54.5, 0.04], [55.6, 0.3], [58.6, 0.3], [60, 0.04],
+      [12.6, 0.04], [13.2, -0.3], [13.7, 0.4], [15.2, 0.04],
+      [20.5, 0.04], [21.5, -0.44], [22.2, 0.5], [23.6, 0.14], [26.5, 0.04],
+      [60, 0.04],
     ]);
-    hips.position.y = 0.52 - crouch * 0.16;
-    hips.rotation.x = pitch;
-    headG.rotation.x = -pitch * 0.5 + track(tau, [[28, 0], [30, 0.25], [48, 0.25], [50, 0]]);
-    headG.rotation.y = track(tau, [[0, 0.1], [54, 0.1], [56, 0.3], [58.5, 0.15], [60, 0.1]]);
+    hips.position.y =
+      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(stride) - scoopW * 0.05;
+    hips.rotation.x = pitch + runAmp * 0.22 + scoopW * 0.45;
+    headG.rotation.x =
+      -pitch * 0.5 -
+      runAmp * 0.1 +
+      scoopW * 0.25 +
+      track(tau, [[28, 0], [30, 0.25], [48, 0.25], [50, 0]]);
+    headG.rotation.y = 0.1;
 
     // throwing arm: wind back, whip, recover; balance arm counters
     const armRTrack = track(tau, [
       [0, -0.5], [4.2, -0.5], [5.6, -1.75], [6.05, 0.85], [7.4, -0.35],
-      [12.4, -0.35], [13.2, -1.8], [13.65, 0.9], [15.0, -0.3],
+      [12.7, -0.35], [13.15, -1.8], [13.6, 0.9], [15.0, -0.3],
       [20.6, -0.3], [21.6, -2.0], [22.25, 1.0], [23.8, -0.2],
-      [54.5, -0.2], [55.6, -0.9], [58.6, -0.9], [60, -0.5],
+      [54.5, -0.2], [58.8, -0.5], [60, -0.5],
     ]);
-    armR.rotation.x = armRTrack;
+    armR.rotation.x = armRTrack + armSwing + scoopW * 0.55;
     armR.rotation.z = track(tau, [[0, -0.25], [5.6, -0.5], [6.1, 0.2], [8, -0.25], [60, -0.25]]);
-    armL.rotation.x = track(tau, [
-      [0, -0.2], [4.2, -0.2], [5.6, 0.5], [6.1, -0.5], [8, -0.2],
-      [12.4, -0.2], [13.2, 0.55], [13.7, -0.5], [15.2, -0.2],
-      [20.6, -0.2], [21.6, 0.6], [22.3, -0.5], [24, -0.2], [60, -0.2],
-    ]);
-    legL.rotation.x = crouch * 0.35;
-    legR.rotation.x = -crouch * 0.2;
+    armL.rotation.x =
+      track(tau, [
+        [0, -0.2], [4.2, -0.2], [5.6, 0.5], [6.1, -0.5], [8, -0.2],
+        [12.7, -0.2], [13.15, 0.55], [13.65, -0.5], [15.2, -0.2],
+        [20.6, -0.2], [21.6, 0.6], [22.3, -0.5], [24, -0.2], [60, -0.2],
+      ]) -
+      armSwing +
+      scoopW * 0.55;
+    legL.rotation.x = crouch * 0.35 + legSwing;
+    legR.rotation.x = -crouch * 0.2 - legSwing;
 
-    // held ball: visible whenever packed, gone at each release
+    // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       (tau < REL1) ||
-      (tau > 11.6 && tau < REL2) ||
-      (tau > 20.4 && tau < REL3) ||
-      tau > 56.6;
+      (tau > 11.2 && tau < REL2) ||
+      (tau > 19.0 && tau < REL3) ||
+      tau > 57.2;
     heldBall.visible = heldVisible;
   };
 
@@ -423,15 +537,9 @@ export function createSnowFight(): SnowFight {
         ? Math.sin((tau - 53.5) * 12) * 0.05 * Math.min(1, (55.5 - tau) / 1.0)
         : 0;
     baseGroup.rotation.z += wiggle;
-    const armRestZ = 1.15;
-    const reachZ = 1.3;
-    stickL.rotation.z = armRestZ + reach * (reachZ - armRestZ) + pat * 0.12 + sway * 2;
-    stickR.rotation.z = -armRestZ - reach * (reachZ - armRestZ) - pat * 0.12 + sway * 2;
-    // reach down and forward over the fallen head
-    stickL.rotation.x = reach * 0.9;
-    stickR.rotation.x = reach * 0.9;
 
     // -- head: seated -> knocked off -> carried -> re-seated --
+    // computed before the arms so the carry solve below can aim at it
     let hp: THREE.Vector3;
     let hrx = 0;
     let hrz = 0;
@@ -474,6 +582,29 @@ export function createSnowFight(): SnowFight {
       hrx = Math.sin((tau - 48) * 10) * 0.06 * settle;
       hrz = Math.sin((tau - 48) * 8) * 0.05 * settle;
     }
+
+    // refresh world matrices so the arm solve reads true shoulder poses
+    group.updateMatrixWorld(true);
+
+    const armRestZ = 1.15;
+    const reachZ = 1.3;
+    const stickLZ = armRestZ + reach * (reachZ - armRestZ) + pat * 0.12 + sway * 2;
+    const stickRZ = -armRestZ - reach * (reachZ - armRestZ) - pat * 0.12 + sway * 2;
+    const stickX = reach * 0.9; // reach down and forward over the fallen head
+    // while the head is lifted back onto the body the sticks act as hands:
+    // blend the authored reach into an aim-at-head pose so the tips stay glued
+    // to the snowball instead of the head floating free of the arms
+    const carryW = track(tau, [[39, 0], [40.3, 1], [46.8, 1], [48.3, 0]]);
+    if (carryW > 0) {
+      aimStickAt(stickL, hp, qAimL);
+      aimStickAt(stickR, hp, qAimR);
+    }
+    tmpEuler.set(stickX, 0, stickLZ);
+    qAuthored.setFromEuler(tmpEuler);
+    stickL.quaternion.slerpQuaternions(qAuthored, qAimL, carryW);
+    tmpEuler.set(stickX, 0, stickRZ);
+    qAuthored.setFromEuler(tmpEuler);
+    stickR.quaternion.slerpQuaternions(qAuthored, qAimR, carryW);
     snHead.position.copy(hp);
     snHead.rotation.set(hrx, hry, hrz);
     // ground shadow tracks the detached head, fading once it is re-seated
