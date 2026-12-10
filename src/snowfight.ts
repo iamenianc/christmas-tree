@@ -97,21 +97,107 @@ export function createSnowFight(): SnowFight {
   boyRoot.rotation.y = boyYaw;
   group.add(boyRoot);
 
-  const hips = new THREE.Group();
-  hips.position.y = 0.52;
-  boyRoot.add(hips);
+  // --- boy rig: pelvis -> waist -> chest -> neck spine chain, two-segment
+  // arms (shoulder + elbow) and legs (hip + knee), so crouches fold at the
+  // knees, throws coil through the torso, and nothing hinges as one slab ---
+  const boyRoot2Name = 'boy_root';
+  boyRoot.name = boyRoot2Name;
+  const pelvis = new THREE.Group();
+  pelvis.position.y = 0.5;
+  boyRoot.add(pelvis);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 4, 10), matJacket);
-  torso.position.y = 0.24;
-  hips.add(torso);
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.055, 6, 12), matScarf);
-  scarf.position.y = 0.47;
+  const pelvisMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.09, 4, 10), matPants);
+  pelvisMesh.position.y = 0.01;
+  pelvis.add(pelvisMesh);
+
+  const makeLeg = (side: number): { hip: THREE.Group; knee: THREE.Group; boot: THREE.Mesh } => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.085, -0.05, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.13, 4, 8), matPants);
+    thigh.position.y = -0.11;
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.y = -0.22;
+    knee.name = side < 0 ? 'boy_kneeL' : 'boy_kneeR';
+    const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), matPants);
+    knee.add(kneeBall);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.11, 4, 8), matPants);
+    shin.position.y = -0.1;
+    knee.add(shin);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), matBoot);
+    boot.position.set(0, -0.193, 0.012);
+    boot.scale.set(0.95, 0.6, 1.5);
+    boot.name = side < 0 ? 'boy_bootL' : 'boy_bootR';
+    knee.add(boot);
+    hip.add(knee);
+    pelvis.add(hip);
+    return { hip, knee, boot };
+  };
+  const legL = makeLeg(-1);
+  const legR = makeLeg(1);
+
+  const waist = new THREE.Group();
+  waist.position.y = 0.07;
+  waist.name = 'boy_waist';
+  pelvis.add(waist);
+  const lowerTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.09, 4, 10), matJacket);
+  lowerTorso.position.y = 0.085;
+  waist.add(lowerTorso);
+
+  const chest = new THREE.Group();
+  chest.position.y = 0.2;
+  chest.name = 'boy_chest';
+  waist.add(chest);
+  const chestMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.11, 4, 10), matJacket);
+  chestMesh.position.y = 0.095;
+  chest.add(chestMesh);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.052, 6, 12), matScarf);
+  scarf.position.y = 0.185;
   scarf.rotation.x = Math.PI / 2;
-  hips.add(scarf);
+  chest.add(scarf);
 
+  const makeArm = (side: number): { shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Group } => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.205, 0.155, 0.015);
+    shoulder.name = side < 0 ? 'boy_shoulderL' : 'boy_shoulderR';
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), matJacket);
+    shoulder.add(cap);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.12, 4, 8), matJacket);
+    upper.position.y = -0.105;
+    shoulder.add(upper);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.215;
+    elbow.name = side < 0 ? 'boy_elbowL' : 'boy_elbowR';
+    const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), matJacket);
+    elbow.add(elbowBall);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.1, 4, 8), matJacket);
+    fore.position.y = -0.09;
+    elbow.add(fore);
+    const hand = new THREE.Group();
+    hand.position.y = -0.175;
+    hand.name = side < 0 ? 'boy_handL' : 'boy_handR';
+    const mitt = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 6), matScarf);
+    hand.add(mitt);
+    elbow.add(hand);
+    shoulder.add(elbow);
+    chest.add(shoulder);
+    return { shoulder, elbow, hand };
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+  // snowball resting in the right mitt
+  const heldBall = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), matBall);
+  heldBall.position.set(0, -0.02, 0.03);
+  armR.hand.add(heldBall);
+
+  const neck = new THREE.Group();
+  neck.position.y = 0.235;
+  neck.name = 'boy_neck';
+  chest.add(neck);
   const headG = new THREE.Group();
-  headG.position.y = 0.62;
-  hips.add(headG);
+  headG.position.y = 0.115;
+  headG.name = 'boy_head';
+  neck.add(headG);
   const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 10), matSkin);
   headG.add(headMesh);
   const eyeGeo = new THREE.SphereGeometry(0.02, 6, 6);
@@ -129,25 +215,6 @@ export function createSnowFight(): SnowFight {
   const pom = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), matScarf);
   pom.position.y = 0.22;
   headG.add(pom);
-
-  const makeArm = (side: number): THREE.Group => {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.23, 0.42, 0.03);
-    const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), matJacket);
-    limb.position.y = -0.19;
-    shoulder.add(limb);
-    const mitt = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), matScarf);
-    mitt.position.y = -0.4;
-    shoulder.add(mitt);
-    hips.add(shoulder);
-    return shoulder;
-  };
-  const armL = makeArm(-1);
-  const armR = makeArm(1);
-  // snowball resting in the right mitt
-  const heldBall = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), matBall);
-  heldBall.position.y = -0.44;
-  armR.add(heldBall);
 
   // ---------------- reload pile ----------------
   // loose snow a brisk dash behind the boy's stance; he sprints here to repack
@@ -179,21 +246,8 @@ export function createSnowFight(): SnowFight {
   snowPile.add(pileLump);
   group.add(snowPile);
 
-  const makeLeg = (side: number): THREE.Group => {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.1, 0.02, 0);
-    const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.26, 4, 8), matPants);
-    limb.position.y = -0.18;
-    hip.add(limb);
-    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), matBoot);
-    boot.position.set(0, -0.36, 0.03);
-    boot.scale.set(1, 0.75, 1.35);
-    hip.add(boot);
-    hips.add(hip);
-    return hip;
-  };
-  const legL = makeLeg(-1);
-  const legR = makeLeg(1);
+  // (legs are built with the boy rig above so the whole skeleton lives in one
+  // place — hip -> knee -> boot chains parented to the pelvis)
 
   // ---------------- snowman ----------------
   const snowRoot = new THREE.Group();
@@ -387,19 +441,16 @@ export function createSnowFight(): SnowFight {
   ];
   let launchesReady = false;
   const captureLaunches = (): void => {
-    const hand = new THREE.Object3D();
-    armR.add(hand);
-    hand.position.y = -0.44;
     const rels = [REL1, REL2, REL3];
     for (let i = 0; i < rels.length; i++) {
       boyJoints(rels[i]!);
       boyRoot.updateMatrixWorld(true);
       const wp = new THREE.Vector3();
-      hand.getWorldPosition(wp);
+      // the ball leaves from wherever the mitt actually is at the release instant
+      heldBall.getWorldPosition(wp);
       group.worldToLocal(wp);
       launches[i]!.copy(wp);
     }
-    armR.remove(hand);
     boyJoints(0);
     launchesReady = true;
   };
@@ -444,6 +495,64 @@ export function createSnowFight(): SnowFight {
   };
 
   // ---------------- pose application ----------------
+  // ---------------- boy posing ----------------
+  // Overhand throw layered around each release time: present the ball (first
+  // volley only), coil with a deep elbow and the torso twisted away, hips-first
+  // unwind, elbow snap through release, cross-body follow-through, guided
+  // recovery. All three volleys share one mechanism, so it reads as the same
+  // athlete instead of three unrelated poses. Keys are in u = tau - REL space.
+  interface ThrowShape {
+    chest: Key[]; pelvis: Key[]; shR: Key[]; elbR: Key[];
+    shL: Key[]; elbL: Key[]; waistX: Key[]; chestX: Key[]; nod: Key[]; flare: Key[];
+  }
+  const throwShape = (withPresent: boolean): ThrowShape => ({
+    // torso coil: right shoulder rotates back (+y turns +X toward -Z), then
+    // unwinds through zero and opens slightly past neutral on the follow-through
+    chest: [[-2.3, 0], [-0.95, 0.6], [-0.55, 0.64], [-0.05, 0.1], [0.25, -0.38], [1.0, -0.1], [2.1, 0]],
+    // pelvis leads the unwind at half amplitude, shifted earlier in u
+    pelvis: [[-2.48, 0], [-1.13, 0.3], [-0.73, 0.32], [-0.23, 0.05], [0.07, -0.19], [0.82, -0.05], [1.92, 0]],
+    // throwing shoulder: present lifts the arm forward (negative = forward in
+    // this convention), coil tucks it back with the elbow folded, then the
+    // whip sweeps the shoulder deepening past the head while the elbow
+    // extends — the hand traces behind-head -> over -> high-forward
+    shR: withPresent
+      ? [[-4.5, 0], [-3.9, -0.75], [-2.7, -0.75], [-2.35, -0.2],
+         [-0.9, -1.15], [-0.55, -1.3], [-0.1, -1.8], [0.0, -1.95], [0.15, -2.1],
+         [0.5, -1.7], [0.9, -0.9], [1.5, -0.35], [2.2, 0]]
+      : [[-2.3, 0], [-0.9, -1.15], [-0.55, -1.3], [-0.1, -1.8], [0.0, -1.95], [0.15, -2.1],
+         [0.5, -1.7], [0.9, -0.9], [1.5, -0.35], [2.2, 0]],
+    // elbow: deep fold in the coil (hand behind the head), explosive extension
+    // through release so the hand is high and forward AT the release instant
+    elbR: withPresent
+      ? [[-4.5, 0], [-3.9, -2.1], [-2.7, -2.1], [-2.35, -0.5],
+         [-0.9, -1.85], [-0.55, -2.05], [-0.3, -1.6], [-0.1, -0.85], [0.0, -0.3],
+         [0.15, -0.15], [0.5, -0.5], [0.9, -0.55], [1.5, -0.35], [2.2, 0]]
+      : [[-2.3, -0.3], [-0.9, -1.85], [-0.55, -2.05], [-0.3, -1.6], [-0.1, -0.85], [0.0, -0.3],
+         [0.15, -0.15], [0.5, -0.5], [0.9, -0.55], [1.5, -0.35], [2.2, 0]],
+    // guide arm: points at the target through the coil (negative = forward),
+    // tucks to the chest on the release, releases with the motion
+    shL: [[-2.3, 0], [-1.2, -0.75], [-0.55, -0.85], [-0.05, -0.4], [0.25, -0.1], [1.6, 0]],
+    elbL: [[-2.3, 0], [-1.2, -0.3], [0.05, -1.0], [0.25, -1.5], [1.6, 0]],
+    // spine pitch distributed: arch back during the coil, drive forward through
+    waistX: [[-2.3, 0], [-0.9, -0.1], [-0.55, -0.12], [0.05, 0.16], [0.5, 0.1], [1.2, 0], [2.2, 0]],
+    chestX: [[-2.3, 0], [-0.9, -0.14], [-0.55, -0.16], [0.05, 0.26], [0.5, 0.18], [1.2, 0], [2.2, 0]],
+    nod: [[-0.3, 0], [0.1, 0.12], [0.6, 0.04], [1.4, 0]],
+    // throwing shoulder flares outward through the whip
+    flare: [[-0.5, -0.08], [0.12, 0.42], [0.9, 0]],
+  });
+  const shiftedKeys = (ks: Key[], off: number): Key[] =>
+    ks.map(([t, v]): Key => [t + off, v]);
+  const shapeA = throwShape(true); // first volley gets the present-the-ball beat
+  const shapeB = throwShape(false);
+  const shapeC = throwShape(false);
+  const THROW_CH = Object.keys(shapeA) as (keyof ThrowShape)[];
+  const throwTracks = {} as Record<keyof ThrowShape, Key[]>;
+  for (const ch of THROW_CH) {
+    throwTracks[ch] = shiftedKeys(shapeA[ch], REL1)
+      .concat(shiftedKeys(shapeB[ch], REL2), shiftedKeys(shapeC[ch], REL3))
+      .sort((p, q) => p[0] - q[0]);
+  }
+
   const boyJoints = (tau: number): void => {
     // -- reload dashes: sprint to the snow pile behind, scoop, sprint back --
     // plateau at 1 = parked at the pile; every run term fades out with it
@@ -472,8 +581,6 @@ export function createSnowFight(): SnowFight {
     // cadence raised for the longer sprint so the stride covers the ground
     const runAmp = Math.sin(Math.PI * Math.min(1, Math.max(0, dash)));
     const stride = Math.sin(tau * 18);
-    const legSwing = runAmp * 0.75 * stride;
-    const armSwing = runAmp * 0.45 * stride;
 
     const crouch = track(tau, [
       [0, 0], [10.0, 0], [10.25, 0.5], [11.05, 0.5], [11.4, 0],
@@ -481,43 +588,69 @@ export function createSnowFight(): SnowFight {
       [56.7, 0], [56.95, 0.45], [57.65, 0.45], [58.0, 0],
       [60, 0],
     ]);
-    const pitch = track(tau, [
-      [0, 0.04], [4.2, 0.04], [5.5, -0.26], [6.1, 0.34], [7.6, 0.04],
-      [12.2, 0.04], [12.65, -0.3], [13.7, 0.4], [15.2, 0.04],
-      [19.5, 0.04], [20.25, -0.44], [22.35, 0.5], [23.6, 0.14], [26.5, 0.04],
-      [60, 0.04],
-    ]);
-    hips.position.y =
-      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(Math.sin(tau * 9)) - scoopW * 0.05;
-    hips.rotation.x = pitch + runAmp * 0.22 + scoopW * 0.45;
-    headG.rotation.x =
-      -pitch * 0.5 -
-      runAmp * 0.1 +
-      scoopW * 0.25 +
-      track(tau, [[28, 0], [30, 0.25], [48, 0.25], [50, 0]]);
+    const dig = crouch + scoopW; // combined squat-and-dig weight at the pile
+    const headWatch = track(tau, [[28, 0], [30, 0.25], [48, 0.25], [50, 0]]);
+
+    // -- idle life: whole cycles per loop keep the seam exact --
+    const weightShift = Math.sin((tau / LOOP) * Math.PI * 2);
+    const counterSway = Math.sin((tau / LOOP) * Math.PI * 4 + 1.3);
+    const breath = Math.sin((tau / LOOP) * Math.PI * 10);
+
+    // -- spine: posture shared across pelvis / waist / chest / neck --
+    const tw = track(tau, throwTracks.chest); // torso coil/unwind this instant
+    const wX = track(tau, throwTracks.waistX);
+    const cX = track(tau, throwTracks.chestX);
+    const nod = track(tau, throwTracks.nod);
+
+    pelvis.position.y =
+      0.5 - crouch * 0.11 - scoopW * 0.04 -
+      runAmp * 0.05 * Math.abs(Math.sin(tau * 9)) + breath * 0.006;
+    pelvis.rotation.x = crouch * 0.14 + runAmp * 0.06;
+    pelvis.rotation.y =
+      track(tau, throwTracks.pelvis) - runAmp * 0.1 * stride + weightShift * 0.025;
+    pelvis.rotation.z = weightShift * 0.02;
+
+    waist.rotation.x = 0.02 + crouch * 0.24 + scoopW * 0.1 + runAmp * 0.1 + wX;
+    waist.rotation.y = 0;
+    waist.rotation.z = counterSway * 0.015;
+    chest.rotation.x =
+      0.03 + crouch * 0.34 + scoopW * 0.18 + runAmp * 0.13 + cX + breath * 0.012;
+    chest.rotation.y = tw + runAmp * 0.14 * stride;
+    chest.rotation.z = counterSway * -0.018;
+
+    // neck stabilises the gaze: counters the coil, cancels most spine pitch so
+    // the head stays on target, and locks onto the head drama while it lasts
+    neck.rotation.x =
+      -(runAmp * 0.14 + scoopW * 0.26 + (wX + cX) * 0.45) + headWatch * 0.45 + nod;
+    neck.rotation.y = -tw * 0.55 + Math.sin((tau / LOOP) * Math.PI * 2 + 0.7) * 0.05;
+    headG.rotation.x = headWatch * 0.55 + 0.02;
     headG.rotation.y = 0.1;
 
-    // throwing arm: wind back, whip, recover; balance arm counters
-    const armRTrack = track(tau, [
-      // lifts the ball to eye level and sizes up the target before winding
-      [0, -0.5], [1.4, -0.5], [2.2, -0.95], [3.6, -0.95], [4.2, -0.5],
-      [5.6, -1.75], [6.05, 0.85], [7.4, -0.35],
-      [12.25, -0.35], [12.9, -1.8], [13.55, 0.9], [15.0, -0.3],
-      [19.6, -0.3], [20.35, -2.0], [22.25, 1.0], [23.8, -0.2],
-      [54.5, -0.2], [58.8, -0.5], [60, -0.5],
-    ]);
-    armR.rotation.x = armRTrack + armSwing + scoopW * 0.55;
-    armR.rotation.z = track(tau, [[0, -0.25], [5.6, -0.5], [6.1, 0.2], [8, -0.25], [60, -0.25]]);
-    armL.rotation.x =
-      track(tau, [
-        [0, -0.2], [4.2, -0.2], [5.6, 0.5], [6.1, -0.5], [8, -0.2],
-        [12.25, -0.2], [12.85, 0.55], [13.55, -0.5], [15.2, -0.2],
-        [19.6, -0.2], [20.4, 0.6], [21.4, -0.5], [24, -0.2], [60, -0.2],
-      ]) -
-      armSwing +
-      scoopW * 0.55;
-    legL.rotation.x = crouch * 0.35 + legSwing;
-    legR.rotation.x = -crouch * 0.2 - legSwing;
+    // -- arms: throw layers + bent-elbow run swing + dig reach --
+    const shRX = track(tau, throwTracks.shR);
+    const elbRX = track(tau, throwTracks.elbR);
+    const shLX = track(tau, throwTracks.shL);
+    const elbLX = track(tau, throwTracks.elbL);
+    const flare = track(tau, throwTracks.flare);
+
+    armR.shoulder.rotation.x =
+      -0.45 + shRX + runAmp * 0.5 * stride - dig * 0.55 + breath * 0.015;
+    armR.shoulder.rotation.z = -0.24 + flare;
+    armR.elbow.rotation.x = -0.18 + elbRX - runAmp * 1.15 - dig * 0.5;
+    armL.shoulder.rotation.x = -0.2 + shLX - runAmp * 0.5 * stride - dig * 0.55;
+    armL.shoulder.rotation.z = 0.06;
+    armL.elbow.rotation.x = -0.2 + elbLX - runAmp * 1.15 - dig * 0.5;
+
+    // -- legs: thigh swing + phase-offset knee folds. Convention: positive
+    // rotation.x swings a hanging limb BACKWARD, so squats drive the thigh
+    // negative (knees forward over the toes) and fold the knee positive; run
+    // folds peak mid-recovery while the thigh swings through forward --
+    legL.hip.rotation.x = -crouch * 1.1 + runAmp * 0.85 * stride;
+    legR.hip.rotation.x = -crouch * 1.1 - runAmp * 0.85 * stride;
+    legL.knee.rotation.x =
+      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 18 + 0.8))) + crouch * 2.5;
+    legR.knee.rotation.x =
+      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 18 + Math.PI + 0.8))) + crouch * 2.5;
 
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
