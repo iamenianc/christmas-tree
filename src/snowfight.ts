@@ -34,7 +34,7 @@ const REL2 = 13.4;
 const REL3 = 22.0;
 const HIT_MISS = 8.0;
 const HIT_BASE = 14.0;
-const HIT_HEAD = 22.0;
+const HIT_HEAD = 22.8; // ball released at REL3 connects 0.8 s later, then the head flies
 const FALL_END = 28.0;
 
 type Key = [number, number];
@@ -280,9 +280,11 @@ export function createSnowFight(): SnowFight {
   const fallSamples: Array<{ t: number; p: THREE.Vector3; rx: number; rz: number }> = [];
   {
     const p = seatLocal.clone();
-    // knocked sideways-forward off the seat, not straight back at the tree
-    const v = dirToBoy.clone().multiplyScalar(1.1).addScaledVector(perp, -1.5);
-    v.y = 2.4;
+    // struck by the incoming snowball: a glancing blow knocks the head up and
+    // sideways off the seat — mostly perpendicular deflection, barely drifting
+    // toward the thrower, with enough pop to read as a hard hit
+    const v = dirToBoy.clone().multiplyScalar(0.55).addScaledVector(perp, -1.55);
+    v.y = 2.9;
     let rx = 0;
     let rz = 0;
     let bounces = 0;
@@ -519,7 +521,7 @@ export function createSnowFight(): SnowFight {
     const wobble2 =
       tau > HIT_BASE ? Math.exp(-(tau - HIT_BASE) * 2.2) * Math.sin((tau - HIT_BASE) * 14) * 0.05 : 0;
     const shiver3 =
-      tau > HIT_HEAD && tau < HIT_HEAD + 1 ? Math.exp(-(tau - HIT_HEAD) * 3) * Math.sin((tau - HIT_HEAD) * 16) * 0.03 : 0;
+      tau > HIT_HEAD && tau < HIT_HEAD + 1 ? Math.exp(-(tau - HIT_HEAD) * 3) * Math.sin((tau - HIT_HEAD) * 16) * 0.05 : 0;
     const lean = track(tau, [
       [0, 0], [31, 0], [34, 0.16], [37, 0.34], [40, 0.4],
       [46, 0.22], [48.5, 0.06], [50, 0], [60, 0],
