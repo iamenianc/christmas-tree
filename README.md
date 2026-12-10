@@ -19,6 +19,13 @@ npm run build      # typecheck + production bundle into dist/
 npm run preview    # serve the production bundle
 ```
 
+## Visual checks
+
+There are no automated visual tests or video capture for this scene —
+visuals are verified by human eyes only. To check a change, run
+`npm run dev` (or `npm run preview` against the production bundle) and
+look at it yourself.
+
 ## What you get
 
 - **Tree**: six displaced foliage tiers with needle/bump texture, ragged
