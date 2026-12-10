@@ -52,6 +52,9 @@ export interface CameraRig {
 }
 
 const IDLE_DELAY = 2.2;
+// thumbs pause between gestures far more than mice do; on touch devices the
+// idle drift waits this long before it starts moving the view on its own
+const TOUCH_IDLE_DELAY = 4.5;
 const DRIFT_SPEED = 0.16; // deg-ish per update tick, very subtle
 const AUTO_ORBIT_SPEED = 0.55;
 const TRANSITION_SECONDS = 1.4;
@@ -79,11 +82,21 @@ function computeFitScale(): number {
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElement): CameraRig {
   const controls = new OrbitControls(camera, dom);
+  // Touch devices get an ergonomics pass: two-finger pans and one-finger
+  // orbits that actually keep up with the thumb, and a short damping tail so
+  // gestures feel direct instead of wading through set drying.
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
   controls.enableDamping = true;
-  controls.dampingFactor = 0.065;
-  controls.rotateSpeed = 0.55;
+  controls.dampingFactor = isTouch ? 0.16 : 0.065;
+  controls.rotateSpeed = isTouch ? 0.9 : 0.55;
   controls.zoomSpeed = 0.9;
-  controls.panSpeed = 0.6;
+  controls.panSpeed = isTouch ? 1.5 : 0.6;
+  // one finger orbits; two fingers pan AND pinch-zoom together (the default
+  // map, stated explicitly so the intent survives future edits). Ground-plane
+  // panning: vertical drags travel along the ground instead of slamming into
+  // the pivot-height clamp, which is what made two-finger swipes feel stuck.
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+  controls.screenSpacePanning = false;
   controls.minDistance = 1.1;
   controls.maxDistance = 120;
   controls.minPolarAngle = 0.06;
@@ -293,16 +306,17 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
 
     // idle drift + auto-orbit: OrbitControls only auto-rotates while idle,
     // so user input always wins instantly with no fighting.
-    const idleEnough = idleTime > IDLE_DELAY;
+    const idleEnough = idleTime > (isTouch ? TOUCH_IDLE_DELAY : IDLE_DELAY);
     controls.autoRotate = !interacting && (autoOrbit || (drift && idleEnough));
     controls.autoRotateSpeed = autoOrbit ? AUTO_ORBIT_SPEED : DRIFT_SPEED;
 
-    // keep the pivot inside the scene so panning cannot get lost
+    // keep the pivot inside the scene so panning cannot get lost — the radius
+    // spans the whole action zone (snow fight + reload pile sit at r <= 23.4)
     controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.1, 6.5);
     const tr = Math.hypot(controls.target.x, controls.target.z);
-    if (tr > 6) {
-      controls.target.x *= 6 / tr;
-      controls.target.z *= 6 / tr;
+    if (tr > 26) {
+      controls.target.x *= 26 / tr;
+      controls.target.z *= 26 / tr;
     }
 
     controls.update();
