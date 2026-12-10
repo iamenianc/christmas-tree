@@ -171,6 +171,11 @@ function main(): void {
   // snow is hidden at launch; five seconds in the fall fades in and stays
   let snowLatched = false;
   let snowAppear = 0;
+  // review hooks: setAnimTime pins a deterministic cycle time and freezes the
+  // real-time clock; passing null resumes normal playback with the saved view
+  let reviewT: number | null = null;
+  let reviewCam = false;
+  let savedView: { pos: THREE.Vector3; tgt: THREE.Vector3 } | null = null;
   // adaptive quality: shed resolution, then bloom, on persistently slow devices
   let qualityStage = 0;
   let sampleFrames = 0;
@@ -183,45 +188,53 @@ function main(): void {
     // and snow must land on schedule even when frames are seconds apart
     const wallDt = Math.min(rawDt, 0.5);
     lastTime = now;
-    elapsed += wallDt;
-    decor.update(elapsed, wallDt);
-    // relay the writing edge so the dog drops everything and goes to watch
-    // the message appear in the snow (null once writing is done)
-    dog.setAttention(
-      message.isWriting() && message.tipWorld(attnTip) ? attnTip : null,
-    );
-    dog.update(wallDt, elapsed);
-    flock.update(wallDt, elapsed);
-    reindeer.update(wallDt, elapsed);
-    for (const t of trackers) {
-      const p = t.obj.position;
-      const dx = p.x - t.lastX;
-      const dz = p.z - t.lastZ;
-      const step = Math.hypot(dx, dz);
-      if (step < 0.0001) continue;
-      t.dist += step;
-      t.lastX = p.x;
-      t.lastZ = p.z;
-      if (t.dist >= 0.32) {
-        t.dist = 0;
-        t.side *= -1;
-        const nx = -dz / step;
-        const nz = dx / step;
-        prints.stamp(
-          p.x + nx * t.side * 0.07,
-          p.z + nz * t.side * 0.07,
-          t.obj.rotation.y,
-          t.scale,
-        );
+    const frozen = reviewT !== null;
+    if (!frozen) elapsed += wallDt;
+    if (!frozen) {
+      decor.update(elapsed, wallDt);
+      // relay the writing edge so the dog drops everything and goes to watch
+      // the message appear in the snow (null once writing is done)
+      dog.setAttention(
+        message.isWriting() && message.tipWorld(attnTip) ? attnTip : null,
+      );
+      dog.update(wallDt, elapsed);
+      flock.update(wallDt, elapsed);
+      reindeer.update(wallDt, elapsed);
+      for (const t of trackers) {
+        const p = t.obj.position;
+        const dx = p.x - t.lastX;
+        const dz = p.z - t.lastZ;
+        const step = Math.hypot(dx, dz);
+        if (step < 0.0001) continue;
+        t.dist += step;
+        t.lastX = p.x;
+        t.lastZ = p.z;
+        if (t.dist >= 0.32) {
+          t.dist = 0;
+          t.side *= -1;
+          const nx = -dz / step;
+          const nz = dx / step;
+          prints.stamp(
+            p.x + nx * t.side * 0.07,
+            p.z + nz * t.side * 0.07,
+            t.obj.rotation.y,
+            t.scale,
+          );
+        }
+      }
+      prints.update(wallDt);
+      snow.update(wallDt, elapsed);
+      message.update();
+      house.update(wallDt, elapsed);
+      // camera transitions run on wall-clock time so slow frames still land on target
+      if (!reviewCam) rig.update(rawDt, elapsed);
+      if (!snowLatched && elapsed >= 5) snowLatched = true;
+      if (snowLatched && snowAppear < 1) {
+        snowAppear = Math.min(1, snowAppear + wallDt / 2.2);
+        snow.setAppear(snowAppear * snowAppear * (3 - 2 * snowAppear));
       }
     }
-    prints.update(wallDt);
-    snow.update(wallDt, elapsed);
-    fight.update(elapsed);
-    message.update();
-    house.update(wallDt, elapsed);
-    // camera transitions run on wall-clock time so slow frames still land on target
-    rig.update(rawDt, elapsed);
+    fight.update(frozen && reviewT !== null ? reviewT : elapsed);
     // fog slides back with the camera so zoomed-out views keep the tree clear
     treeScene.setFogForDistance(
       treeScene.camera.position.distanceTo(rig.controls.target),
@@ -229,11 +242,6 @@ function main(): void {
     // flakes share the scene fog so distant snow dissolves into the air
     const sceneFog = treeScene.scene.fog as THREE.Fog | null;
     if (sceneFog) snow.setFog(sceneFog.near, sceneFog.far, sceneFog.color);
-    if (!snowLatched && elapsed >= 5) snowLatched = true;
-    if (snowLatched && snowAppear < 1) {
-      snowAppear = Math.min(1, snowAppear + wallDt / 2.2);
-      snow.setAppear(snowAppear * snowAppear * (3 - 2 * snowAppear));
-    }
     const reveal = globeRevealForDistance(
       treeScene.camera.position.distanceTo(GLOBE_CENTER),
     );
@@ -253,6 +261,7 @@ function main(): void {
     sampleFrames++;
     sampleTime += rawDt;
     if (
+      !frozen &&
       adaptiveQuality &&
       ((sampleTime >= 2 && sampleFrames >= 6) || sampleTime >= 8)
     ) {
@@ -295,6 +304,42 @@ function main(): void {
   };
   window.addEventListener('resize', resize);
   resize();
+
+  // ---- deterministic review hooks (inert unless called) -----------------
+  const wHooks = window as unknown as Record<string, unknown>;
+  wHooks.setAnimTime = (t: number | null): void => {
+    reviewT =
+      typeof t === 'number' && Number.isFinite(t)
+        ? Math.min(60, Math.max(0, t))
+        : null;
+    if (reviewT === null && savedView) {
+      treeScene.camera.position.copy(savedView.pos);
+      rig.controls.target.copy(savedView.tgt);
+      savedView = null;
+      reviewCam = false;
+    }
+    treeScene.render();
+  };
+  wHooks.setReviewCamera = (mode: string): void => {
+    reviewCam = true;
+    if (!savedView) {
+      savedView = {
+        pos: treeScene.camera.position.clone(),
+        tgt: rig.controls.target.clone(),
+      };
+    }
+    if (mode === 'closeup') {
+      // front-side framing of the boy+snowman zone on the rear-left slope
+      treeScene.camera.position.set(-9.25, 1.6, -2.1);
+      rig.controls.target.set(-14.85, -0.1, -6.3);
+    } else {
+      // wide view: tree centre, gingerbread house right, fight zone left
+      treeScene.camera.position.set(18, 11, 22);
+      rig.controls.target.set(-3, 0.5, -5);
+    }
+    treeScene.camera.lookAt(rig.controls.target);
+    treeScene.render();
+  };
 
   // tap (not drag) on the dog makes it bark
   const raycaster = new THREE.Raycaster();
