@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { barkTexture, needleTexture, softShadowTexture } from './textures';
+import { conformedShadow } from './ground';
 
 /** Deterministic PRNG so the tree silhouette is stable between loads. */
 export function mulberry32(seed: number): () => number {
@@ -57,10 +59,20 @@ export function buildTree(): TreeBuild {
   // foliage tiers: displaced cones with ragged branch tips
   // Lambert, not Standard: foliage covers most of the screen and the cheap
   // shader keeps low-end/software GPUs smooth with no visible difference here.
+  const needle = needleTexture();
+  needle.map.repeat.set(3, 2);
+  needle.bump.repeat.set(3, 2);
   const foliageMat = new THREE.MeshLambertMaterial({
-    color: 0x0d3320,
+    color: 0xffffff,
+    map: needle.map,
+    bumpMap: needle.bump,
+    bumpScale: 0.035,
+    emissive: 0x123322,
+    emissiveIntensity: 0.75,
+    vertexColors: true,
     flatShading: true,
   });
+  const tierTint = new THREE.Color();
   for (const tier of tiers) {
     const geo = new THREE.ConeGeometry(tier.radius, tier.height, 18, 7);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -87,6 +99,19 @@ export function buildTree(): TreeBuild {
       }
       pos.setXYZ(i, v.x, v.y, v.z);
     }
+    // subtle per-tier value variation; the needle map supplies the green
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const h = THREE.MathUtils.clamp(y / tier.height + 0.5, 0, 1);
+      const a = Math.atan2(pos.getZ(i), pos.getX(i));
+      const shade = 0.82 + 0.18 * Math.sin(a * 3 + tier.yBase) * Math.sin(h * 2.4);
+      tierTint.setRGB(0.86 * shade, (0.9 + h * 0.1) * shade, 0.86 * shade);
+      colors[i * 3] = tierTint.r;
+      colors[i * 3 + 1] = tierTint.g;
+      colors[i * 3 + 2] = tierTint.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, foliageMat);
     mesh.position.y = tier.yBase + tier.height / 2;
@@ -100,6 +125,12 @@ export function buildTree(): TreeBuild {
   tuftGeo.scale(0.55, 1, 1);
   const tuftMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
+    map: needle.map,
+    bumpMap: needle.bump,
+    bumpScale: 0.02,
+    emissive: 0x123322,
+    emissiveIntensity: 0.6,
+    vertexColors: true,
     flatShading: true,
   });
   const tuftSlots: Array<{ y: number; angle: number; ringR: number; scale: number; shade: number }> = [];
@@ -137,7 +168,9 @@ export function buildTree(): TreeBuild {
     scl.setScalar(slot.scale);
     m.compose(posV, q, scl);
     tufts.setMatrixAt(i, m);
-    color.setHSL(0.37, 0.5, 0.09 + slot.shade * 0.075);
+    color.setHSL(0.37, 0.34, 0.55 + slot.shade * 0.28);
+    // a scattering of frosted tips catches the moonlight
+    if (slot.shade > 1.08) color.lerp(new THREE.Color(0xd8e8ee), 0.5);
     tufts.setColorAt(i, color);
   });
   tufts.instanceMatrix.needsUpdate = true;
@@ -145,19 +178,58 @@ export function buildTree(): TreeBuild {
   group.add(tufts);
 
   // trunk + base plinth
+  const bark = barkTexture();
+  bark.repeat.set(2, 1);
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16, 0.24, 1.0, 10),
-    new THREE.MeshLambertMaterial({ color: 0x5b4330 }),
+    new THREE.MeshLambertMaterial({ color: 0xb09070, map: bark }),
   );
   trunk.position.y = 0.5;
   group.add(trunk);
 
-  const plinth = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.05, 1.25, 0.16, 24),
-    new THREE.MeshLambertMaterial({ color: 0x4a3527 }),
+  // deep-red tree skirt with gold trim instead of a bare wooden plinth
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.25, 0.16, 48),
+    new THREE.MeshStandardMaterial({
+      color: 0x8f1d2c,
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
   );
-  plinth.position.y = 0.08;
-  group.add(plinth);
+  skirt.position.y = 0.08;
+  group.add(skirt);
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xd9ad4a,
+    roughness: 0.32,
+    metalness: 0.75,
+  });
+  for (const [radius, y] of [
+    [1.055, 0.15],
+    [1.235, 0.02],
+  ] as Array<[number, number]>) {
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 8, 64), trimMat);
+    trim.rotation.x = Math.PI / 2;
+    trim.position.y = y;
+    group.add(trim);
+  }
+
+  // soft ambient occlusion pool under the boughs
+  const shade = conformedShadow(
+    2.8,
+    2.8,
+    0,
+    0,
+    0,
+    0,
+    new THREE.MeshBasicMaterial({
+      map: softShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.55,
+      toneMapped: false,
+    }),
+  );
+  group.add(shade);
 
   return { group, tiers, topY, radiusAt };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceY } from './planet';
+import { softShadowTexture, glowTexture as softGlowTexture, woolBumpTexture } from './textures';
 
 /**
  * A red-nosed reindeer that prances in a wide circle right at the snow rim,
@@ -152,7 +153,13 @@ function makeLeg(
 export function createReindeer(): Reindeer {
   const group = new THREE.Group();
 
-  const coatMat = new THREE.MeshLambertMaterial({ color: COAT });
+  const coatTex = woolBumpTexture();
+  coatTex.repeat.set(3, 3);
+  const coatMat = new THREE.MeshLambertMaterial({
+    color: COAT,
+    bumpMap: coatTex,
+    bumpScale: 0.014,
+  });
   const darkMat = new THREE.MeshLambertMaterial({ color: COAT_DARK });
   const creamMat = new THREE.MeshLambertMaterial({ color: CREAM });
   const hoofMat = new THREE.MeshLambertMaterial({ color: HOOF });
@@ -194,6 +201,7 @@ export function createReindeer(): Reindeer {
   for (const [x, y, z, r] of ruffSpots) {
     const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 7), creamMat);
     puff.position.set(x, y, z);
+    puff.scale.set(1, 1.18, 0.72);
     body.add(puff);
   }
 
@@ -228,10 +236,14 @@ export function createReindeer(): Reindeer {
   // the nose: emissive red sphere + additive glow + a real red light pool.
   // Emissive is driven high so the red pushes past the bloom threshold and
   // the nose genuinely glows; it is the one light source on this actor.
-  const noseMat = new THREE.MeshLambertMaterial({
+  const noseMat = new THREE.MeshPhysicalMaterial({
     color: NOSE_RED,
     emissive: NOSE_RED,
     emissiveIntensity: 2.4,
+    roughness: 0.2,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
   });
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), noseMat);
   nose.position.set(0, -0.04, 0.31);
@@ -255,7 +267,12 @@ export function createReindeer(): Reindeer {
   head.add(noseLight);
 
   // big glossy eyes with glints
-  const eyeMat = new THREE.MeshLambertMaterial({ color: 0x1a120c });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a120c,
+    roughness: 0.08,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
   // soft highlight under the bloom threshold — the nose is the only glow
   const glintMat = new THREE.MeshBasicMaterial({ color: 0x9fb2cc });
   for (const side of [-1, 1]) {
@@ -301,6 +318,22 @@ export function createReindeer(): Reindeer {
   forelock.position.set(0, 0.15, 0.07);
   head.add(forelock);
 
+  // cold-air breath: a few soft puffs cycling out of the muzzle
+  const breathTex = softGlowTexture('rgba(245,248,255,0.8)', 'rgba(215,228,245,0.32)');
+  const breaths: THREE.Sprite[] = [];
+  for (let i = 0; i < 5; i++) {
+    const puff = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: breathTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      }),
+    );
+    head.add(puff);
+    breaths.push(puff);
+  }
+
   // tail: small cream puff, constant wag
   const tail = new THREE.Group();
   tail.position.set(0, 0.92, -0.76);
@@ -318,12 +351,12 @@ export function createReindeer(): Reindeer {
 
   // contact shadow so it reads planted on the curved snow
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 22),
+    new THREE.PlaneGeometry(1.6, 1.6),
     new THREE.MeshBasicMaterial({
-      color: 0x101a2e,
+      map: softShadowTexture(),
       transparent: true,
-      opacity: 0.28,
       depthWrite: false,
+      toneMapped: false,
     }),
   );
   shadow.rotation.x = -Math.PI / 2;
@@ -390,7 +423,7 @@ export function createReindeer(): Reindeer {
 
     // contact shadow shrinks and fades while the body is airborne
     shadow.scale.setScalar(1 - 0.22 * air);
-    (shadow.material as THREE.MeshBasicMaterial).opacity = 0.28 * (1 - 0.4 * air);
+    (shadow.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - 0.4 * air);
 
     // arched neck: crest lifts, head rides the hop, glancing around
     neck.rotation.x = 0.7 + 0.12 * air;
@@ -415,6 +448,19 @@ export function createReindeer(): Reindeer {
     noseMat.emissiveIntensity = 2.1 + 0.9 * pulse;
     glow.scale.setScalar(0.6 + 0.22 * pulse);
     noseLight.intensity = 1.2 + 0.8 * pulse;
+
+    for (let i = 0; i < breaths.length; i++) {
+      const bt = (elapsed * 0.45 + i / breaths.length) % 1;
+      const puff = breaths[i]!;
+      puff.position.set(
+        Math.sin(i * 2.1 + elapsed * 0.8) * 0.03,
+        -0.04 + bt * 0.2,
+        0.34 + bt * 0.55,
+      );
+      puff.scale.setScalar(0.12 + bt * 0.45);
+      (puff.material as THREE.SpriteMaterial).opacity =
+        0.4 * Math.sin(Math.PI * bt);
+    }
   };
 
   return { group, update };

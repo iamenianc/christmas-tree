@@ -8,6 +8,7 @@ import bark4Url from './assets/barks/bark4.ogg';
 import bark5Url from './assets/barks/bark5.ogg';
 import bark6Url from './assets/barks/bark6.ogg';
 import bark7Url from './assets/barks/bark7.ogg';
+import { softShadowTexture, woolBumpTexture } from './textures';
 
 export interface Dog {
   group: THREE.Group;
@@ -46,8 +47,8 @@ const TAN_C = new THREE.Color(TAN); // tail-tip vertex color
 
 function furPuff(radius: number, color: number): THREE.Mesh {
   return new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 10, 8),
-    new THREE.MeshLambertMaterial({ color, flatShading: true }),
+    new THREE.SphereGeometry(radius, 12, 10),
+    new THREE.MeshLambertMaterial({ color, flatShading: false }),
   );
 }
 
@@ -56,9 +57,28 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   // toy-bred-up: reads clearly against the tree from every vantage
   group.scale.setScalar(1.4);
 
-  const bodyMat = new THREE.MeshLambertMaterial({ color: BROWN });
+  const furTex = woolBumpTexture();
+  furTex.repeat.set(4, 4);
+  const bodyMat = new THREE.MeshLambertMaterial({
+    color: BROWN,
+    bumpMap: furTex,
+    bumpScale: 0.012,
+  });
   const tanMat = new THREE.MeshLambertMaterial({ color: TAN });
-  const darkMat = new THREE.MeshLambertMaterial({ color: DARK_BROWN });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x140d08,
+    roughness: 0.08,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
+  const noseMat = new THREE.MeshPhysicalMaterial({
+    color: 0x17100d,
+    roughness: 0.16,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+  });
 
   // torso: one smooth body. The old curly-fur puff cluster read as discrete
   // blobs against the silhouette; overlapping smooth volumes of the same
@@ -195,7 +215,7 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
   muzzle.position.set(0, 0.0, 0.1);
   head.add(muzzle);
   // button nose: bigger and rounder
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), darkMat);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), noseMat);
   nose.position.set(0, 0.0, 0.17);
   head.add(nose);
   const ears: THREE.Mesh[] = [];
@@ -209,12 +229,17 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
     head.add(ear);
     ears.push(ear);
     // big glossy eyes with a highlight glint — the main cuteness lever
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), darkMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), eyeMat);
     eye.position.set(side * 0.04, 0.025, 0.075);
     head.add(eye);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), glintMat);
     glint.position.set(side * 0.032, 0.035, 0.088);
     head.add(glint);
+    // soft tan brow gives the face an expressive, friendly read
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), tanMat);
+    brow.scale.set(1.2, 0.45, 0.55);
+    brow.position.set(side * 0.04, 0.052, 0.073);
+    head.add(brow);
   }
   // slight head oversize keeps it charming without plush-toy roundness
   head.scale.setScalar(1.1);
@@ -283,12 +308,12 @@ export function createDog(giftSpots: THREE.Vector3[], camera: THREE.Camera): Dog
 
   // soft contact shadow so the dog reads as planted on the snow
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.22, 20),
+    new THREE.PlaneGeometry(0.62, 0.62),
     new THREE.MeshBasicMaterial({
-      color: 0x101a2e,
+      map: softShadowTexture(),
       transparent: true,
-      opacity: 0.3,
       depthWrite: false,
+      toneMapped: false,
     }),
   );
   shadow.rotation.x = -Math.PI / 2;

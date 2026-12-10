@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { surfaceY } from './planet';
 import { mulberry32 } from './tree';
+import {
+  brickTexture,
+  cookieTexture,
+  roofTexture,
+  smokeTexture,
+  windowTexture,
+} from './textures';
 
 export interface GingerbreadHouse {
   group: THREE.Group;
@@ -18,11 +25,8 @@ const WALL_H = 1.9; // eave height
 const RISE = 1.15; // ridge above eaves
 const SINK = 0.2; // how deep the walls sit into the snow
 
-const COOKIE = 0x96603a;
-const COOKIE_DARK = 0x7c4a28;
 const CHOCOLATE = 0x4a2c17;
 const ICING = 0xeef4fa;
-const GLASS = 0xffd27a; // warm lit window, just over the bloom threshold
 
 const CANDY_PALETTE = [0xd93025, 0x2e9e4f, 0xf2b32c, 0xe86ea4, 0xf07f2e];
 
@@ -86,11 +90,27 @@ export function createGingerbreadHouse(
     anchor.z,
   );
 
-  const cookieMat = new THREE.MeshLambertMaterial({ color: COOKIE });
-  const darkMat = new THREE.MeshLambertMaterial({ color: COOKIE_DARK });
+  const cookieTex = cookieTexture();
+  cookieTex.repeat.set(2, 1);
+  const roofTex = roofTexture();
+  roofTex.repeat.set(2, 1);
+  const brickTex = brickTexture();
+  brickTex.repeat.set(1, 2);
+  const cookieMat = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    map: cookieTex,
+    bumpMap: cookieTex,
+    bumpScale: 0.035,
+  });
+  const darkMat = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    map: roofTex,
+    bumpMap: roofTex,
+    bumpScale: 0.05,
+  });
   const icingMat = new THREE.MeshLambertMaterial({ color: ICING });
   const chocMat = new THREE.MeshLambertMaterial({ color: CHOCOLATE });
-  const glassMat = new THREE.MeshBasicMaterial({ color: GLASS });
+  const glassMat = new THREE.MeshBasicMaterial({ map: windowTexture() });
   const caneMat = new THREE.MeshLambertMaterial({ map: caneTexture() });
 
   const y0 = -SINK; // wall bottoms buried in the snow
@@ -102,6 +122,7 @@ export function createGingerbreadHouse(
       map: softDiscTexture('rgba(30,40,70,0.30)', 'rgba(30,40,70,0.10)'),
       depthWrite: false,
       transparent: true,
+      toneMapped: false,
     }),
   );
   shade.rotation.x = -Math.PI / 2;
@@ -113,6 +134,27 @@ export function createGingerbreadHouse(
   const walls = new THREE.Mesh(new THREE.BoxGeometry(W, WALL_H, D), cookieMat);
   walls.position.y = y0 + WALL_H / 2;
   group.add(walls);
+
+  // low stone foundation anchors the cottage to the snow
+  const foundation = new THREE.Mesh(
+    new THREE.BoxGeometry(W + 0.16, 0.22, D + 0.16),
+    new THREE.MeshLambertMaterial({ color: 0x838894 }),
+  );
+  foundation.position.y = -0.08;
+  group.add(foundation);
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9aa0aa });
+  for (let i = 0; i < 9; i++) {
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), stoneMat);
+    const a = (i / 9) * Math.PI * 2;
+    stone.position.set(
+      Math.cos(a) * (W / 2 + 0.05),
+      -0.02,
+      Math.sin(a) * (D / 2 + 0.05),
+    );
+    stone.scale.set(1.2, 0.55, 0.8);
+    stone.rotation.y = a;
+    group.add(stone);
+  }
 
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-W / 2, 0);
@@ -181,6 +223,19 @@ export function createGingerbreadHouse(
   }
   for (let z = -D / 2 - 0.3; z <= D / 2 + 0.31; z += 0.3) {
     beadAt(0, y0 + WALL_H + RISE + 0.16, z); // icing ridge over the cap
+  }
+  // icicles hanging from the eave scallops
+  const icicleGeo = new THREE.ConeGeometry(1, 1, 6);
+  for (const s of [1, -1]) {
+    for (let z = -D / 2 - 0.2; z <= D / 2 + 0.21; z += 0.34) {
+      const len = 0.12 + rnd() * 0.22;
+      const r = 0.025 + rnd() * 0.018;
+      const ic = new THREE.Mesh(icicleGeo, icingMat);
+      ic.scale.set(r, len, r);
+      ic.rotation.z = Math.PI;
+      ic.position.set(s * (W / 2 + 0.3), eaveY - len / 2 - 0.03, z);
+      group.add(ic);
+    }
   }
 
   // ---- candy: gumdrops ringing the base ----
@@ -276,6 +331,32 @@ export function createGingerbreadHouse(
     }
   }
 
+  // wreath on the chocolate door
+  const wreath = new THREE.Mesh(
+    new THREE.TorusGeometry(0.16, 0.045, 8, 24),
+    new THREE.MeshLambertMaterial({ color: 0x2f6b3a }),
+  );
+  wreath.position.set(0, y0 + 0.86, D / 2 + 0.12);
+  group.add(wreath);
+  const berryMat = new THREE.MeshLambertMaterial({ color: 0xd93025 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.025, 7, 6), berryMat);
+    berry.position.set(
+      Math.cos(a) * 0.16,
+      y0 + 0.86 + Math.sin(a) * 0.16,
+      D / 2 + 0.17,
+    );
+    group.add(berry);
+  }
+  const bow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 6),
+    new THREE.MeshLambertMaterial({ color: 0xd93025 }),
+  );
+  bow.scale.set(1.5, 0.7, 0.6);
+  bow.position.set(0, y0 + 0.68, D / 2 + 0.16);
+  group.add(bow);
+
   // ---- windows: lit glass, icing frame, cross panes ----
   const glowSprites: THREE.Sprite[] = [];
   const glowTex = softDiscTexture(
@@ -342,13 +423,41 @@ export function createGingerbreadHouse(
   hearth.position.set(0, y0 + 1.15, 0);
   group.add(hearth);
 
+  // window pools: two soft spotlights wash the snow in front of the cottage
+  for (const sx of [-0.98, 0.98]) {
+    const spot = new THREE.SpotLight(0xffb05a, 6, 7, Math.PI / 4.2, 0.8, 2);
+    spot.position.set(sx, wy, D / 2 + 0.12);
+    const target = new THREE.Object3D();
+    target.position.set(sx * 1.7, 0, D / 2 + 2.3);
+    group.add(target);
+    spot.target = target;
+    group.add(spot);
+  }
+  // little lantern over the door
+  const lantern = new THREE.Mesh(
+    new THREE.BoxGeometry(0.13, 0.2, 0.13),
+    new THREE.MeshBasicMaterial({ color: 0xffc06a }),
+  );
+  lantern.position.set(0, y0 + 1.5, D / 2 + 0.2);
+  group.add(lantern);
+  const lanternCap = new THREE.Mesh(
+    new THREE.ConeGeometry(0.12, 0.09, 4),
+    chocMat,
+  );
+  lanternCap.position.set(0, y0 + 1.64, D / 2 + 0.2);
+  lanternCap.rotation.y = Math.PI / 4;
+  group.add(lanternCap);
+  const lanternLight = new THREE.PointLight(0xffa64d, 0.9, 4, 2);
+  lanternLight.position.set(0, y0 + 1.46, D / 2 + 0.28);
+  group.add(lanternLight);
+
   // ---- chimney on the back slope ----
   const chX = -0.75;
   const chBaseY =
     y0 + WALL_H + RISE * (1 - Math.abs(chX) / (W / 2)) - 0.15;
   const chimney = new THREE.Mesh(
     new THREE.BoxGeometry(0.46, 0.95, 0.46),
-    new THREE.MeshLambertMaterial({ color: 0xb0563a }),
+    new THREE.MeshLambertMaterial({ color: 0xd8b09a, map: brickTex }),
   );
   chimney.position.set(chX, chBaseY + 0.42, -0.55);
   group.add(chimney);
@@ -367,10 +476,7 @@ export function createGingerbreadHouse(
   const chimneyTop = new THREE.Vector3(chX, chBaseY + 1.0, -0.55);
 
   // ---- smoke puffs ----
-  const smokeTex = softDiscTexture(
-    'rgba(216,222,232,0.75)',
-    'rgba(200,208,222,0.3)',
-  );
+  const smokeTex = smokeTexture();
   const puffs: Puff[] = [];
   const PUFF_COUNT = 22;
   const PUFF_LIFE = 3.4;

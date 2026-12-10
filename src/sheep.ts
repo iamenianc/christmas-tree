@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceY } from './planet';
 import { mulberry32 } from './tree';
+import { softShadowTexture, woolBumpTexture } from './textures';
 import bleat1Url from './assets/sheep/bleat1.ogg';
 import bleat2Url from './assets/sheep/bleat2.ogg';
 import bleat3Url from './assets/sheep/bleat3.ogg';
@@ -47,9 +48,20 @@ function woolGeometry(rand: () => number, s: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   // body runs along +Z (the facing direction); x is lateral
   const puff = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): void => {
-    const g = new THREE.SphereGeometry(r * s, 10, 8);
+    const g = new THREE.SphereGeometry(r * s, 12, 10);
     g.scale(sx, sy, sz);
     g.translate(x * s, y * s, z * s);
+    // per-puff warm/cool value variation keeps the fleece from reading flat
+    const shade = 0.86 + rand() * 0.14;
+    const warm = rand() * 0.05;
+    const count = g.getAttribute('position')!.count;
+    const cols = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      cols[i * 3] = shade;
+      cols[i * 3 + 1] = shade - warm * 0.35;
+      cols[i * 3 + 2] = shade - warm;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     parts.push(g);
   };
   // core barrel of the fleece
@@ -100,28 +112,30 @@ function capGeometry(s: number): THREE.BufferGeometry {
 
 function legPairGeometry(s: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  for (const [x, z] of [
-    [0.13, 0.16],
-    [-0.13, -0.16],
-  ] as Array<[number, number]>) {
-    const g = new THREE.CylinderGeometry(0.032 * s, 0.038 * s, 0.26 * s, 6);
-    g.translate(x * s, -0.13 * s, z * s);
-    parts.push(g);
-  }
+  const paint = (geo: THREE.BufferGeometry, r: number, g: number, b: number): void => {
+      const count = geo.getAttribute('position')!.count;
+      const cols = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        cols[i * 3] = r;
+        cols[i * 3 + 1] = g;
+        cols[i * 3 + 2] = b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    };
+    for (const [x, z] of [
+      [0.13, 0.16],
+      [-0.13, -0.16],
+    ] as Array<[number, number]>) {
+      const g = new THREE.CylinderGeometry(0.032 * s, 0.038 * s, 0.26 * s, 6);
+      g.translate(x * s, -0.13 * s, z * s);
+      paint(g, 1, 1, 1);
+      parts.push(g);
+      const hoof = new THREE.CylinderGeometry(0.038 * s, 0.044 * s, 0.05 * s, 6);
+      hoof.translate(x * s, -0.235 * s, z * s);
+      paint(hoof, 0.16, 0.13, 0.11);
+      parts.push(hoof);
+    }
   return mergeGeometries(parts)!;
-}
-
-function shadowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(10,14,26,0.4)');
-  grad.addColorStop(1, 'rgba(10,14,26,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
 }
 
 export interface Flock {
@@ -136,13 +150,30 @@ export interface Flock {
 export function createFlock(): Flock {
   const rand = mulberry32(20261224);
   const group = new THREE.Group();
-  const woolMat = new THREE.MeshLambertMaterial({ color: WOOL });
+  const woolTex = woolBumpTexture();
+  woolTex.repeat.set(3, 3);
+  const woolMat = new THREE.MeshLambertMaterial({
+    color: WOOL,
+    vertexColors: true,
+    bumpMap: woolTex,
+    bumpScale: 0.022,
+  });
   const faceMat = new THREE.MeshLambertMaterial({ color: FACE });
-  const legMat = new THREE.MeshLambertMaterial({ color: LEG });
+  const legMat = new THREE.MeshLambertMaterial({ color: LEG, vertexColors: true });
+  const muzzleMat = new THREE.MeshLambertMaterial({ color: 0x8a7a68 });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x120d08,
+    roughness: 0.08,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xd8e6ff });
+  const hornMat = new THREE.MeshLambertMaterial({ color: 0xd8cbaf });
   const shadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTexture(),
+    map: softShadowTexture(),
     transparent: true,
     depthWrite: false,
+    toneMapped: false,
   });
 
   const units: Unit[] = [];
@@ -159,6 +190,41 @@ export function createFlock(): Flock {
     head.position.set(0, 0.44 * s, 0.42 * s);
     head.add(new THREE.Mesh(faceGeometry(s), faceMat));
     head.add(new THREE.Mesh(capGeometry(s), woolMat));
+
+    // lighter muzzle pad, glossy eyes and curled horns
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.052 * s, 10, 8), muzzleMat);
+    muzzle.scale.set(0.85, 0.7, 0.8);
+    muzzle.position.set(0, -0.05 * s, 0.235 * s);
+    head.add(muzzle);
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018 * s, 10, 8), eyeMat);
+      eye.position.set(side * 0.055 * s, 0.02 * s, 0.185 * s);
+      head.add(eye);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006 * s, 6, 5), glintMat);
+      glint.position.set(side * 0.05 * s, 0.028 * s, 0.2 * s);
+      head.add(glint);
+    }
+    if (scale >= 0.7) {
+      for (const side of [-1, 1]) {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.07 * s, 0.1 * s, 0.04 * s),
+          new THREE.Vector3(side * 0.16 * s, 0.2 * s, 0.0),
+          new THREE.Vector3(side * 0.2 * s, 0.16 * s, -0.09 * s),
+          new THREE.Vector3(side * 0.15 * s, 0.08 * s, -0.15 * s),
+        ]);
+        const horn = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 14, 0.022 * s, 7, false),
+          hornMat,
+        );
+        head.add(horn);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        const bud = new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 8, 6), hornMat);
+        bud.position.set(side * 0.06 * s, 0.09 * s, 0.03 * s);
+        head.add(bud);
+      }
+    }
     body.add(head);
 
     // diagonal pairs swing together, like a real trot
@@ -172,7 +238,7 @@ export function createFlock(): Flock {
     legB.scale.z = -1;
     body.add(legA, legB);
 
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55 * s, 16), shadowMat);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.15 * s, 1.15 * s), shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.012;
     root.add(shadow);
@@ -206,9 +272,32 @@ export function createFlock(): Flock {
     u.heading = rand() * Math.PI * 2;
   };
 
-  for (let i = 0; i < ADULTS; i++) spawnAt(makeUnit(0.9 + rand() * 0.2));
-  for (let i = 0; i < LAMBS; i++) spawnAt(makeUnit(0.55 + rand() * 0.06));
+  const addBell = (u: Unit): void => {
+    const s = u.scale;
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.12 * s, 0.018 * s, 6, 18),
+      new THREE.MeshLambertMaterial({ color: 0xa83232 }),
+    );
+    collar.position.set(0, 0.42 * s, 0.46 * s);
+    u.body.add(collar);
+    const bell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035 * s, 10, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0xd9ad4a,
+        roughness: 0.28,
+        metalness: 0.8,
+      }),
+    );
+    bell.position.set(0, 0.3 * s, 0.52 * s);
+    u.body.add(bell);
+  };
 
+  for (let i = 0; i < ADULTS; i++) {
+    const u = makeUnit(0.9 + rand() * 0.2);
+    if (i === 0) addBell(u);
+    spawnAt(u);
+  }
+  for (let i = 0; i < LAMBS; i++) spawnAt(makeUnit(0.55 + rand() * 0.06));
   // Does the straight walk from `from` to `to` cut through the tree cluster?
   const crossesTree = (from: THREE.Vector3, to: THREE.Vector3): boolean => {
     const dx = to.x - from.x;

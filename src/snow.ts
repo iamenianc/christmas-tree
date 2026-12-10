@@ -1,28 +1,14 @@
 import * as THREE from 'three';
 import { DOME_R, SEAM_Y, surfaceY } from './planet';
+import { snowflakeTexture } from './textures';
 
 export interface Snowfall {
   points: THREE.Points;
+  glints: THREE.Points;
   update(dt: number, elapsed: number): void;
   setEnabled(enabled: boolean): void;
   /** 0 = compact cloud around the tree, 1 = fills the whole glass dome. */
   setSpread(t: number): void;
-}
-
-function flakeTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.4, 'rgba(255,255,255,0.65)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 // near view: a compact cloud; full spread: fills the dome (flake count and
@@ -33,8 +19,8 @@ const HEIGHT = 20;
 const RADIUS = 22;
 const HEIGHT_FAR = 30;
 const RADIUS_FAR = 36;
-const SIZE_NEAR = 0.085;
-const SIZE_FAR = 0.26;
+const SIZE_NEAR = 0.1;
+const SIZE_FAR = 0.28;
 
 export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   const positions = new Float32Array(COUNT * 3);
@@ -61,8 +47,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const material = new THREE.PointsMaterial({
     color: 0xffffff,
-    size: 0.085,
-    map: flakeTexture(),
+    size: 0.1,
+    map: snowflakeTexture(),
     transparent: true,
     opacity: 0.85,
     depthWrite: false,
@@ -141,11 +127,66 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     }
     attr.needsUpdate = true;
     colAttr.needsUpdate = true;
+    glintUniforms.uTime.value = elapsed;
   };
+
+  // sparse sparkle where moonlight catches the snow crust
+  const glintUniforms = { uTime: { value: 0 } };
+  const glintCount = 220;
+  const gPos = new Float32Array(glintCount * 3);
+  const gPhase = new Float32Array(glintCount);
+  const gSize = new Float32Array(glintCount);
+  for (let i = 0; i < glintCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 2.5 + Math.sqrt(Math.random()) * 19;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    gPos[i * 3] = x;
+    gPos[i * 3 + 1] = surfaceY(x, z) + 0.025;
+    gPos[i * 3 + 2] = z;
+    gPhase[i] = Math.random();
+    gSize[i] = 0.6 + Math.random() * 0.9;
+  }
+  const glintGeo = new THREE.BufferGeometry();
+  glintGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
+  glintGeo.setAttribute('aPhase', new THREE.BufferAttribute(gPhase, 1));
+  glintGeo.setAttribute('aSize', new THREE.BufferAttribute(gSize, 1));
+  const glintMat = new THREE.ShaderMaterial({
+    uniforms: glintUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float aPhase;
+      attribute float aSize;
+      uniform float uTime;
+      varying float vAlpha;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = min(26.0, aSize * (55.0 / max(0.1, -mv.z)));
+        float s = sin(uTime * (0.8 + fract(aPhase) * 0.7) + aPhase * 6.2831);
+        vAlpha = pow(max(0.0, s), 10.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        float a = 1.0 - smoothstep(0.0, 0.5, d);
+        a *= a * vAlpha;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(vec3(0.85, 0.92, 1.0), a);
+      }
+    `,
+  });
+  const glints = new THREE.Points(glintGeo, glintMat);
+  glints.frustumCulled = false;
 
   const setEnabled = (enabled: boolean): void => {
     points.visible = enabled;
+    glints.visible = enabled;
   };
 
-  return { points, update, setEnabled, setSpread };
+  return { points, glints, update, setEnabled, setSpread };
 }

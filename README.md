@@ -21,12 +21,23 @@ npm run preview    # serve the production bundle
 
 ## What you get
 
-- **Tree**: six displaced foliage tiers with ragged branch tips plus ~700
-  instanced branch tufts, trunk, plinth, and wrapped gifts with ribbons.
-- **Decor**: reflective ornaments nestled on the outer branch surface, a golden
-  garland helix, 300 twinkling fairy lights, and a glowing extruded star topper.
-- **Atmosphere**: three lighting modes (Dusk / Night / Festive), bloom glow,
-  snowfall, starfield, and a snowy ground plane.
+- **Tree**: six displaced foliage tiers with needle/bump texture, ragged
+  branch tips, ~700 instanced frosted tufts, bark trunk, and a red tree skirt
+  with gold trim.
+- **Decor**: clear-coated ornaments with gold hanging caps, a golden garland
+  helix threaded with beads, 300 twinkling fairy lights, a glowing star
+  topper with anamorphic flare, and gifts in procedural striped/dotted/plaid
+  wrap with satin ribbons.
+- **Landscape**: rolling snow terrain with layered albedo and fine bump,
+  a seeded ring of frosted pines and snow-capped rocks, gradient twilight
+  sky, textured moon, twinkling stars, and sparse snow-sparkle glints.
+- **Buildings & animals**: a gingerbread cottage with cookie/roof/brick
+  textures, icing icicles, wreath, lit windows and warm light pools; a
+  smooth-furred cavoodle, a horned sheep flock with a belled lead ewe, and a
+  prancing reindeer with breath vapor and a glowing nose.
+- **Atmosphere**: three lighting modes (Dusk / Night / Festive), soft moon
+  shadows, bloom glow, vignette grade, snowfall, and a snow-globe shell on
+  max zoom-out.
 - **Camera**: OrbitControls with damping, subtle idle drift that yields
   instantly to input, slow auto-orbit toggle, and four smooth camera presets
   (Full / Star / Ornaments / Gifts).
@@ -40,11 +51,17 @@ npm run preview    # serve the production bundle
 | file | role |
 | --- | --- |
 | `src/main.ts` | bootstrap, frame loop, adaptive quality |
-| `src/scene.ts` | renderer, lights, fog, bloom composer, lighting modes |
+| `src/scene.ts` | renderer, gradient sky, lights, shadows, fog, post-processing |
+| `src/textures.ts` | procedural canvas textures: snow, needles, wrap, cookie, roof, brick, wool, moon, flakes |
+| `src/landscape.ts` | merged frosted pine ring and snow-capped rocks |
 | `src/tree.ts` | procedural foliage tiers + branch tufts |
 | `src/decor.ts` | ornaments, garland, lights, star, gifts |
+| `src/gingerbread.ts` | gingerbread cottage, icing, windows, smoke, light pools |
 | `src/dog.ts` | procedural cavoodle: run/sit/lie/sniff behaviors, tap-to-bark |
 | `src/sheep.ts` | procedural flock: graze/walk/rest/lamb-hop behaviors, tap-to-bleat |
+| `src/reindeer.ts` | prancing reindeer, antlers, glowing nose, breath vapor |
+| `src/globe.ts` | zoom-gated glass snow-globe shell |
+| `src/footprints.ts` | instanced pressed-snow footprint pool |
 | `src/assets/barks/` | seven real bark samples (OGG/Vorbis), randomly picked per tap; synth fallback if fetch fails |
 | `src/assets/sheep/` | three real bleat samples (OGG/Vorbis) picked at random per tap + the full 7s take kept as source material |
 | `src/snow.ts` | falling snow particles |

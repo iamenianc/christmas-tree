@@ -5,12 +5,21 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  moonTexture,
+  snowBumpTexture,
+  snowColorTexture,
+} from './textures';
+import { createLandscape } from './landscape';
 
 export type LightingMode = 'dusk' | 'night' | 'festive';
 
 interface ModeParams {
   sky: string;
+  zenith: string;
+  horizon: string;
   fog: number;
   hemiSky: string;
   hemiGround: string;
@@ -23,6 +32,8 @@ interface ModeParams {
 const MODES: Record<LightingMode, ModeParams> = {
   dusk: {
     sky: '#101a3a',
+    zenith: '#070d22',
+    horizon: '#33456f',
     fog: 30,
     hemiSky: '#41528c',
     hemiGround: '#141c30',
@@ -33,6 +44,8 @@ const MODES: Record<LightingMode, ModeParams> = {
   },
   night: {
     sky: '#05081a',
+    zenith: '#02040d',
+    horizon: '#131d3d',
     fog: 20,
     hemiSky: '#1c2547',
     hemiGround: '#080b16',
@@ -43,6 +56,8 @@ const MODES: Record<LightingMode, ModeParams> = {
   },
   festive: {
     sky: '#1b2f55',
+    zenith: '#102043',
+    horizon: '#4a6294',
     fog: 32,
     hemiSky: '#8fa2d6',
     hemiGround: '#2a3247',
@@ -118,28 +133,66 @@ function makeStarField(): THREE.Group {
   return group;
 }
 
+function makeSky(): {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uZenith: { value: THREE.Color };
+    uHorizon: { value: THREE.Color };
+    uMoonDir: { value: THREE.Vector3 };
+  };
+} {
+  const uniforms = {
+    uZenith: { value: new THREE.Color(MODES.dusk.zenith) },
+    uHorizon: { value: new THREE.Color(MODES.dusk.horizon) },
+    uMoonDir: {
+      value: new THREE.Vector3(-38, 15 - SEAM_Y, -30).normalize(),
+    },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uZenith;
+      uniform vec3 uHorizon;
+      uniform vec3 uMoonDir;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        float t = smoothstep(-0.08, 0.7, h);
+        vec3 col = mix(uHorizon, uZenith, t);
+        // warm lift around the moon, coolest opposite it
+        float m = pow(max(dot(d, normalize(uMoonDir)), 0.0), 10.0);
+        col += vec3(0.16, 0.13, 0.09) * m;
+        float low = 1.0 - smoothstep(-0.35, 0.0, h);
+        col = mix(col, uZenith * 0.55, low);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(180, 40, 24), mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  return { mesh, uniforms };
+}
+
 function makeMoon(): THREE.Group {
   const group = new THREE.Group();
   const disc = new THREE.Mesh(
     new THREE.SphereGeometry(2.3, 24, 18),
-    new THREE.MeshBasicMaterial({ color: 0xf2eeda, fog: false }),
+    new THREE.MeshBasicMaterial({ map: moonTexture(), fog: false }),
   );
   group.add(disc);
-  // a few shallow craters so it isn't a plain ball
-  const craterMat = new THREE.MeshBasicMaterial({ color: 0xdcd6bd, fog: false });
-  const craters: Array<[number, number, number, number]> = [
-    [0.9, 0.7, 0.5, 0.55],
-    [-0.6, -0.4, 1.9, 0.4],
-    [0.2, -1.1, 0.8, 0.3],
-    [-1.0, 0.8, -0.6, 0.35],
-  ];
-  for (const [x, y, z, r] of craters) {
-    const crater = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), craterMat);
-    crater.position.set(x, y, z).normalize().multiplyScalar(2.32);
-    crater.scale.set(1, 1, 0.35);
-    crater.lookAt(0, 0, 0);
-    group.add(crater);
-  }
   // soft halo
   const c = document.createElement('canvas');
   c.width = 128;
@@ -168,17 +221,25 @@ function makeMoon(): THREE.Group {
 }
 
 export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
+  const fastVerify = new URLSearchParams(window.location.search).has('fast');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.setPixelRatio(fastVerify ? 0.8 : Math.min(window.devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(MODES.dusk.sky);
-  scene.fog = new THREE.Fog(MODES.dusk.sky, 17, MODES.dusk.fog);
+  scene.fog = new THREE.Fog(MODES.dusk.horizon, 17, MODES.dusk.fog);
 
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
   camera.position.set(8.0, 6.8, 10.8);
+
+  // gradient sky dome follows the camera; scene.background stays as the
+  // fog-matched fallback colour
+  const sky = makeSky();
+  scene.add(sky.mesh);
 
   // environment for reflective ornaments
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -192,9 +253,34 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const moon = new THREE.DirectionalLight(0xa9bcff, MODES.dusk.moon);
   // aligned with the visible moon so highlights read as moonlight
   moon.position.set(-26, 12, -21);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(fastVerify ? 1024 : 2048, fastVerify ? 1024 : 2048);
+  moon.shadow.camera.left = -20;
+  moon.shadow.camera.right = 20;
+  moon.shadow.camera.top = 20;
+  moon.shadow.camera.bottom = -20;
+  moon.shadow.camera.near = 1;
+  moon.shadow.camera.far = 90;
+  moon.shadow.bias = -0.0005;
+  moon.shadow.normalBias = 0.04;
+  moon.shadow.radius = 4;
   scene.add(moon);
+  scene.add(moon.target);
+  // faint warm fill from the cottage side keeps shadows from going dead black
+  const warmFill = new THREE.DirectionalLight(0xffd9ad, 0.16);
+  warmFill.position.set(8, 10, 6);
+  scene.add(warmFill);
 
-  scene.add(makeStarField());
+  const starField = makeStarField();
+  scene.add(starField);
+  const starMats: Array<{ mat: THREE.PointsMaterial; base: number; phase: number }> = [];
+  starField.traverse((o) => {
+    const pts = o as THREE.Points;
+    if ((pts as unknown as { isPoints?: boolean }).isPoints) {
+      const mat = pts.material as THREE.PointsMaterial;
+      starMats.push({ mat, base: mat.opacity, phase: starMats.length * 1.7 });
+    }
+  });
 
   // moon on the view axis of the default camera, with its halo
   const moonBody = makeMoon();
@@ -206,38 +292,70 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   moonBody.position.y += SEAM_Y;
   scene.add(moonBody);
 
-  // snowy ground with faint speckle so the big field isn't blank plastic
-  const srnd = mulberry32(77);
-  const speckle = document.createElement('canvas');
-  speckle.width = 256;
-  speckle.height = 256;
-  const sctx = speckle.getContext('2d')!;
-  sctx.fillStyle = '#ffffff';
-  sctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const g = 242 + Math.floor(srnd() * 13);
-    sctx.fillStyle = `rgb(${g},${g + 3},${g + 7})`;
-    sctx.fillRect(Math.floor(srnd() * 256), Math.floor(srnd() * 256), 2, 2);
-  }
-  const speckleTex = new THREE.CanvasTexture(speckle);
-  speckleTex.wrapS = THREE.RepeatWrapping;
-  speckleTex.wrapT = THREE.RepeatWrapping;
-  speckleTex.repeat.set(10, 10);
-  speckleTex.colorSpace = THREE.SRGBColorSpace;
+  // snowy ground: layered albedo + fine bump so it reads as snow, not plastic
+  const snowMap = snowColorTexture();
+  snowMap.repeat.set(12, 12);
+  const snowBump = snowBumpTexture();
+  snowBump.repeat.set(44, 44);
   const ground = makePlanetMesh(
-    new THREE.MeshLambertMaterial({ color: 0xf5f8fc, map: speckleTex }),
+    new THREE.MeshLambertMaterial({
+      color: 0xf5f8fc,
+      map: snowMap,
+      bumpMap: snowBump,
+      bumpScale: 0.055,
+    }),
   );
+  ground.receiveShadow = true;
   scene.add(ground);
+  const landscape = createLandscape();
+  landscape.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+  });
+  scene.add(landscape);
   const base = makeBase(
     new THREE.MeshLambertMaterial({ color: 0x4a3527, side: THREE.DoubleSide }),
   );
+  base.receiveShadow = true;
   scene.add(base);
 
   const composer = new EffectComposer(renderer);
+  // MSAA on the offscreen targets keeps edges clean through the bloom chain
+  composer.renderTarget1.samples = fastVerify ? 0 : 4;
+  composer.renderTarget2.samples = fastVerify ? 0 : 4;
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), MODES.dusk.bloom, 0.55, 0.82);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), MODES.dusk.bloom, 0.62, 0.78);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // gentle vignette + a touch of saturation after tone mapping
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uAmount: { value: 0.32 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uAmount;
+      varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        float d = distance(vUv, vec2(0.5));
+        float vig = 1.0 - smoothstep(0.35, 0.85, d) * uAmount;
+        c.rgb *= vig;
+        float luma = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        c.rgb = mix(vec3(luma), c.rgb, 1.05);
+        gl_FragColor = c;
+      }
+    `,
+  });
+  composer.addPass(grade);
 
   let fogMode: LightingMode = 'dusk';
   let fogDist = 11;
@@ -256,7 +374,9 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const setLightingMode = (mode: LightingMode): void => {
     const p = MODES[mode];
     (scene.background as THREE.Color).set(p.sky);
-    (scene.fog as THREE.Fog).color.set(p.sky);
+    (scene.fog as THREE.Fog).color.set(p.horizon);
+    sky.uniforms.uZenith.value.set(p.zenith);
+    sky.uniforms.uHorizon.value.set(p.horizon);
     fogMode = mode;
     applyFog();
     hemi.color.set(p.hemiSky);
@@ -279,12 +399,21 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   };
 
   const render = (): void => {
+    sky.mesh.position.copy(camera.position);
+    const t = performance.now() * 0.001;
+    for (const s of starMats) {
+      s.mat.opacity = s.base * (0.82 + 0.18 * Math.sin(t * 0.9 + s.phase));
+    }
     composer.render();
   };
 
   const setQualityStage = (stage: number): void => {
     if (stage >= 1) renderer.setPixelRatio(1);
-    if (stage >= 2) bloom.enabled = false;
+    if (stage >= 2) {
+      bloom.enabled = false;
+      renderer.shadowMap.enabled = false;
+      moon.castShadow = false;
+    }
     if (stage >= 3) renderer.setPixelRatio(0.66);
     resize(lastWidth, lastHeight);
   };

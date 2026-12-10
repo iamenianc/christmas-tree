@@ -27,18 +27,21 @@ export function terrainBump(x: number, z: number): number {
   const edge = Math.min(1, Math.max(0, (r - 31) / 9));
   const rim = 1 - edge * edge * (3 - 2 * edge);
   const n =
-    0.1 * Math.sin(x * 0.55 + 1.7) * Math.cos(z * 0.48 - 0.6) +
-    0.06 * Math.sin((x + z) * 0.33 + 0.9) +
-    0.04 * Math.cos((x - z) * 0.61 + 2.2);
-  return n * mask * rim;
+    0.16 * Math.sin(x * 0.55 + 1.7) * Math.cos(z * 0.48 - 0.6) +
+    0.09 * Math.sin((x + z) * 0.33 + 0.9) +
+    0.05 * Math.cos((x - z) * 0.61 + 2.2);
+  // the cottage pad is levelled so its foundation never bridges a drift
+  const dh = Math.hypot(x - 2.5, z + 14.3);
+  const houseFlat = THREE.MathUtils.smoothstep(dh, 2.1, 4.2);
+  return n * mask * rim * houseFlat;
 }
 
 /** Upward-facing spherical cap centred on the trunk; reuse the snow material. */
 export function makePlanetMesh(material: THREE.Material): THREE.Mesh {
   const geo = new THREE.SphereGeometry(
     PLANET_R,
-    96,
-    24,
+    128,
+    32,
     0,
     Math.PI * 2,
     0,

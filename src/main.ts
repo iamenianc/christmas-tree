@@ -20,6 +20,23 @@ function showFallback(message: string): void {
   document.body.appendChild(box);
 }
 
+/** Ground the solid, lit meshes with real shadows; skip glows, glass and
+ *  invisible hit proxies. */
+function enableShadows(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const skip = mats.some((m) => {
+      const basic = (m as THREE.MeshBasicMaterial).isMeshBasicMaterial === true;
+      return basic || (m.transparent && m.opacity < 0.99);
+    });
+    if (skip) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+}
+
 function main(): void {
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
   if (!canvas) {
@@ -38,19 +55,24 @@ function main(): void {
 
   const tree = buildTree();
   treeScene.scene.add(tree.group);
+  enableShadows(tree.group);
 
   const decor = buildDecorations(tree);
   treeScene.scene.add(decor.group);
+  enableShadows(decor.group);
 
   const dog = createDog(decor.giftSpots, treeScene.camera);
   treeScene.scene.add(dog.group);
+  enableShadows(dog.group);
 
   const flock = createFlock();
   treeScene.scene.add(flock.group);
+  enableShadows(flock.group);
 
   // a red-nosed reindeer prances a circle at the snow rim, close to the glass
   const reindeer = createReindeer();
   treeScene.scene.add(reindeer.group);
+  enableShadows(reindeer.group);
 
   // footprints trail behind the dog and the flock across the snow
   const prints = createFootprints();
@@ -99,6 +121,7 @@ function main(): void {
 
   const snow = createSnow(tree.radiusAt);
   treeScene.scene.add(snow.points);
+  treeScene.scene.add(snow.glints);
 
   // message engraved into the foreground snow over ~15 s
   const message = createSnowMessage(new THREE.Vector3(2.6, 0, 3.6), treeScene.camera);
@@ -114,9 +137,11 @@ function main(): void {
     treeScene.camera,
   );
   treeScene.scene.add(house.group);
+  enableShadows(house.group);
   const attnTip = new THREE.Vector3();
 
   const rig = createCameraRig(treeScene.camera, canvas);
+  const adaptiveQuality = !new URLSearchParams(window.location.search).has('noadapt');
 
   let elapsed = 0;
   let lastTime = performance.now();
@@ -186,7 +211,10 @@ function main(): void {
 
     sampleFrames++;
     sampleTime += rawDt;
-    if ((sampleTime >= 2 && sampleFrames >= 6) || sampleTime >= 8) {
+    if (
+      adaptiveQuality &&
+      ((sampleTime >= 2 && sampleFrames >= 6) || sampleTime >= 8)
+    ) {
       const fps = sampleFrames / sampleTime;
       if (fps < 28 && qualityStage === 0) {
         qualityStage = 1;

@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceY } from './planet';
 import { mulberry32, type TreeBuild } from './tree';
+import {
+  flareTexture,
+  softShadowTexture,
+  wrapTexture,
+  type WrapStyle,
+} from './textures';
+import { conformedShadow } from './ground';
 
 export interface DecorBuild {
   group: THREE.Group;
@@ -67,15 +74,26 @@ function makeGift(
   ribbon: number,
 ): THREE.Group {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: body, roughness: 0.42, metalness: 0.08 });
+  const styles: WrapStyle[] = ['stripes', 'dots', 'plaid', 'stars'];
+  const style = styles[Math.floor(rand() * styles.length)]!;
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: wrapTexture(body, ribbon, style),
+    roughness: 0.55,
+    metalness: 0.02,
+  });
   const boxGeo = new THREE.BoxGeometry(w, h, d);
   boxGeo.translate(0, h / 2, 0);
   g.add(new THREE.Mesh(boxGeo, bodyMat));
 
-  const ribbonMat = new THREE.MeshStandardMaterial({
+  const ribbonMat = new THREE.MeshPhysicalMaterial({
     color: ribbon,
     roughness: 0.3,
-    metalness: 0.35,
+    metalness: 0.28,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.2,
+    sheen: 0.5,
+    sheenColor: new THREE.Color(ribbon),
   });
   // every ribbon part shares ribbonMat, so bake their transforms into one
   // merged geometry: identical look, one draw call instead of five per gift
@@ -116,11 +134,13 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
 
   // ---- reflective ornaments on the outer branch surface ----
   const ornGeo = new THREE.SphereGeometry(1, 14, 12);
-  const ornMat = new THREE.MeshStandardMaterial({
+  const ornMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.16,
-    metalness: 0.95,
-    envMapIntensity: 1.4,
+    roughness: 0.12,
+    metalness: 0.88,
+    clearcoat: 1,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.6,
   });
   const ornSlots: Array<{ y: number; angle: number; r: number; scale: number; color: number }> = [];
   for (const tier of tree.tiers) {
@@ -160,6 +180,30 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   if (ornaments.instanceColor) ornaments.instanceColor.needsUpdate = true;
   group.add(ornaments);
 
+  // small gold hanging caps: baubles read as ornaments, not embedded balls
+  const capGeo = new THREE.CylinderGeometry(0.3, 0.34, 0.28, 8);
+  capGeo.translate(0, 0.14, 0);
+  const caps = new THREE.InstancedMesh(
+    capGeo,
+    new THREE.MeshStandardMaterial({
+      color: 0xd9ad4a,
+      roughness: 0.3,
+      metalness: 0.8,
+    }),
+    ornSlots.length,
+  );
+  ornSlots.forEach((slot, i) => {
+    pos.set(
+      Math.cos(slot.angle) * slot.r,
+      slot.y + slot.scale * 0.88,
+      Math.sin(slot.angle) * slot.r,
+    );
+    m.compose(pos, q, scl.setScalar(slot.scale));
+    caps.setMatrixAt(i, m);
+  });
+  caps.instanceMatrix.needsUpdate = true;
+  group.add(caps);
+
   // ---- garland: golden helix tube wrapping the tree ----
   const helixPoints: THREE.Vector3[] = [];
   const turns = 3.4;
@@ -180,6 +224,31 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     new THREE.MeshStandardMaterial({ color: 0xcaa64e, roughness: 0.38, metalness: 0.85 }),
   );
   group.add(garland);
+
+  // beaded pearls threaded along the garland, with the odd cranberry
+  const beadCount = 170;
+  const beadGeo = new THREE.SphereGeometry(0.036, 8, 6);
+  const beadMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.28,
+    metalness: 0.55,
+    emissive: 0xffbf6a,
+    emissiveIntensity: 0.16,
+  });
+  const beads = new THREE.InstancedMesh(beadGeo, beadMat, beadCount);
+  const beadGold = new THREE.Color(0xffe7ad);
+  const beadDeep = new THREE.Color(0xd9a54a);
+  const beadBerry = new THREE.Color(0xb8333a);
+  for (let i = 0; i < beadCount; i++) {
+    const p = curve.getPoint(i / (beadCount - 1));
+    m.compose(p, q, scl.setScalar(1));
+    beads.setMatrixAt(i, m);
+    col.copy(i % 17 === 0 ? beadBerry : i % 2 === 0 ? beadGold : beadDeep);
+    beads.setColorAt(i, col);
+  }
+  beads.instanceMatrix.needsUpdate = true;
+  if (beads.instanceColor) beads.instanceColor.needsUpdate = true;
+  group.add(beads);
 
   // ---- twinkling fairy lights along the garland + scattered on branches ----
   const lightSlots: Array<{ pos: THREE.Vector3; phase: number; speed: number; color: number }> = [];
@@ -228,12 +297,14 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   starGeo.center();
   const star = new THREE.Mesh(
     starGeo,
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xffcf4d,
       emissive: 0xffb320,
-      emissiveIntensity: 2.2,
-      roughness: 0.3,
-      metalness: 0.5,
+      emissiveIntensity: 1.0,
+      roughness: 0.26,
+      metalness: 0.55,
+      clearcoat: 1,
+      clearcoatRoughness: 0.12,
     }),
   );
   // clear of the top tier tips so the star never sinks into foliage
@@ -246,15 +317,34 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       transparent: true,
+      opacity: 0.65,
     }),
   );
-  glow.scale.setScalar(1.25);
+  glow.scale.setScalar(1.1);
   glow.position.copy(star.position);
   group.add(glow);
+
+  // anamorphic streak gives the topper a cinematic glint
+  const flare = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: flareTexture(),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.4,
+    }),
+  );
+  flare.scale.set(3.6, 0.7, 1);
+  flare.position.copy(star.position);
+  group.add(flare);
 
   const starLight = new THREE.PointLight(0xffbf47, 9, 14, 2);
   starLight.position.copy(star.position);
   group.add(starLight);
+  // soft warm bounce onto the gifts and lower boughs
+  const treeGlow = new THREE.PointLight(0xffc77a, 2.2, 8, 2);
+  treeGlow.position.set(0, 2.3, 0);
+  group.add(treeGlow);
 
   // ---- gifts under the tree ----
   const giftPalettes: Array<[number, number]> = [
@@ -437,6 +527,14 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   const gifts: GiftAnim[] = [];
   const giftSpots: THREE.Vector3[] = [];
 
+  const giftShadowMat = new THREE.MeshBasicMaterial({
+    map: softShadowTexture(),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.75,
+    toneMapped: false,
+  });
+
   const addGift = (i: number, a: number, dist: number): void => {
     const w = 0.34 + rand() * 0.3;
     const h = 0.26 + rand() * 0.3;
@@ -446,6 +544,18 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     gift.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
     gift.position.y = surfaceY(gift.position.x, gift.position.z);
     group.add(gift);
+    // conformed contact patch: grounds the box on curved snow
+    gift.add(
+      conformedShadow(
+        w * 0.8,
+        d * 0.8,
+        gift.position.x,
+        gift.position.z,
+        gift.position.y,
+        gift.rotation.y,
+        giftShadowMat,
+      ),
+    );
 
     // the bauble an opened gift leaves behind on the snow
     const bauble = new THREE.Group();
@@ -491,7 +601,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   // of the snow-message wedge (1.6 .. 2pi-0.35 rad) and the dog's arc ring
   const WEDGE_START = 1.6;
   const WEDGE_SPAN = Math.PI * 2 - 0.35 - WEDGE_START;
-  const GIFT_RINGS = [1.8, 2.5, 3.1];
+  const GIFT_RINGS = [2.6, 3.1, 3.6];
   for (let i = 0; i < 27; i++) {
     const ring = i % 3;
     const slot = Math.floor(i / 3);
@@ -503,7 +613,7 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
   // so the foreground reads in layers — message, gifts, tree
   for (let i = 0; i < 6; i++) {
     const a = -0.17 + (1.7 / 5) * i;
-    addGift(27 + i, a, 2.25 + rand() * 0.55);
+    addGift(27 + i, a, 2.6 + rand() * 0.55);
   }
   const baubleToGa = new Map<THREE.Group, GiftAnim>();
   for (const ga of gifts) baubleToGa.set(ga.bauble, ga);
@@ -568,9 +678,13 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     }
     if (lights.instanceColor) lights.instanceColor.needsUpdate = true;
     star.rotation.y = elapsed * 0.35;
-    const breathe = 1.25 + Math.sin(elapsed * 1.7) * 0.08;
+    const breathe = 1.1 + Math.sin(elapsed * 1.7) * 0.07;
     glow.scale.setScalar(breathe);
     starLight.intensity = 8 + Math.sin(elapsed * 1.7) * 1.6;
+    treeGlow.intensity = 2.1 + Math.sin(elapsed * 1.7) * 0.35;
+    (flare.material as THREE.SpriteMaterial).opacity =
+      0.34 + 0.1 * Math.sin(elapsed * 1.7 + 0.8);
+    flare.scale.set(3.4 + breathe * 0.25, 0.62 + breathe * 0.06, 1);
 
     // sparkle bursts + flash lights
     for (let i = bursts.length - 1; i >= 0; i--) {
