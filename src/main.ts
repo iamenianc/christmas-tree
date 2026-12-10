@@ -20,6 +20,18 @@ function showFallback(message: string): void {
   document.body.appendChild(box);
 }
 
+/** Fade out the HTML boot veil once the scene has genuinely rendered. */
+function dismissBoot(): void {
+  const boot = document.getElementById('boot');
+  document.body.classList.remove('booting');
+  if (!boot) return;
+  boot.classList.add('is-ready');
+  boot.setAttribute('aria-hidden', 'true');
+  window.setTimeout(() => {
+    boot.style.display = 'none';
+  }, 750);
+}
+
 /** Ground the solid, lit meshes with real shadows; skip glows, glass and
  *  invisible hit proxies. */
 function enableShadows(root: THREE.Object3D): void {
@@ -38,8 +50,10 @@ function enableShadows(root: THREE.Object3D): void {
 }
 
 function main(): void {
+  const bootStart = performance.now();
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
   if (!canvas) {
+    dismissBoot();
     showFallback('Missing #scene canvas.');
     return;
   }
@@ -49,6 +63,7 @@ function main(): void {
     treeScene = createTreeScene(canvas);
   } catch (error) {
     console.error(error);
+    dismissBoot();
     showFallback('WebGL could not start on this device.');
     return;
   }
@@ -145,6 +160,8 @@ function main(): void {
 
   let elapsed = 0;
   let lastTime = performance.now();
+  let warmupFrames = 0;
+  let bootDismissed = false;
   // adaptive quality: shed resolution, then bloom, on persistently slow devices
   let qualityStage = 0;
   let sampleFrames = 0;
@@ -206,8 +223,14 @@ function main(): void {
     snow.setSpread(reveal);
     treeScene.render();
 
-    // launch the dive only once frames are actually on screen
-    if (sampleFrames === 2) rig.beginIntro();
+    // warm-up gate: a few real frames compile shaders and populate the
+    // composer before the veil lifts, then the dive starts under the fade
+    warmupFrames++;
+    if (!bootDismissed && warmupFrames >= 3 && now - bootStart >= 650) {
+      bootDismissed = true;
+      rig.beginIntro();
+      dismissBoot();
+    }
 
     sampleFrames++;
     sampleTime += rawDt;

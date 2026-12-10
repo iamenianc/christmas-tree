@@ -194,6 +194,95 @@ body:not(.ui-hidden) .restore-chip {
   display: none;
 }
 
+/* ---------- boot loading veil ---------- */
+
+body.booting {
+  cursor: progress;
+}
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(circle at 50% 40%, #17264d 0%, #0b142c 48%, #05081a 100%);
+  opacity: 1;
+  transition: opacity 600ms ease;
+}
+
+.boot.is-ready {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-mark {
+  width: 46px;
+  height: 46px;
+  color: var(--accent);
+  filter: drop-shadow(0 0 14px rgba(255, 215, 106, 0.35));
+  animation: boot-spin 9s linear infinite;
+}
+
+.boot-label {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.boot-dots {
+  display: flex;
+  gap: 7px;
+  margin-top: -8px;
+}
+
+.boot-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.2;
+  animation: boot-dot 1.3s ease-in-out infinite;
+}
+
+.boot-dots i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.boot-dots i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes boot-dot {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-mark,
+  .boot-dots i {
+    animation: none;
+  }
+}
+
 /* ---------- fallback message ---------- */
 
 .fallback {
