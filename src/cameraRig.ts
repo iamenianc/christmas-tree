@@ -46,6 +46,8 @@ export interface CameraRig {
   getActivePreset(): string | null;
   /** Re-apply device/orientation framing; only moves the camera pre-interaction. */
   refit(): void;
+  /** Start the launch dive; called once the first frames are on screen. */
+  beginIntro(): void;
   dispose(): void;
 }
 
@@ -112,30 +114,67 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
   let toPos = new THREE.Vector3();
   let toTarget = new THREE.Vector3();
 
-  // launch cinematic: start over the treetop, sweep down into the full view
-  // so the tree and the snow message come into frame together. Any pointer
-  // down hands control back at the current pose.
-  const INTRO_SECONDS = 5;
-  const INTRO_POS = new THREE.Vector3(2.2, 16, 6.5);
-  const INTRO_TARGET = new THREE.Vector3(0.8, 0.4, 1.6);
+  // launch cinematic: start at maximum zoom-out with the glass shell revealed,
+  // dive into the full view so the tree and the snow message come into frame.
+  // Any pointer down hands control back at the current pose.
+  const INTRO_SECONDS = 3.2;
+  // launch: start at maximum zoom-out — far enough that the glass snow-globe
+  // shell is revealed — then dive fast and smooth into the full preset,
+  // banking the horizon slightly mid-move for a touch of tilt
+  const introEnd = scaledPreset(CAMERA_PRESETS[0]!);
+  const endOffset = introEnd.position.clone().sub(introEnd.target);
+  const azEnd = Math.atan2(endOffset.x, endOffset.z);
+  const startElev = 0.62;
+  const startAz = azEnd + 0.45;
+  const startDist = 105;
+  const INTRO_POS = introEnd.target
+    .clone()
+    .add(
+      new THREE.Vector3(
+        Math.sin(startAz) * Math.cos(startElev),
+        Math.sin(startElev),
+        Math.cos(startAz) * Math.cos(startElev),
+      ).multiplyScalar(startDist),
+    );
+  const INTRO_TARGET = introEnd.target.clone();
   camera.position.copy(INTRO_POS);
   controls.target.copy(INTRO_TARGET);
-  const introEnd = scaledPreset(CAMERA_PRESETS[0]!);
-  fromPos.copy(INTRO_POS);
-  fromTarget.copy(INTRO_TARGET);
-  toPos.copy(introEnd.position);
-  toTarget.copy(introEnd.target);
-  transitionT = 0;
-  transitionSeconds = INTRO_SECONDS;
-  controls.enabled = false;
-  dom.addEventListener(
-    'pointerdown',
-    () => {
-      controls.enabled = true;
-      transitionT = 1;
-    },
-    { once: true },
-  );
+  let introActive = false;
+  const viewDir = new THREE.Vector3();
+  const bankQuat = new THREE.Quaternion();
+  const endIntro = (): void => {
+    introActive = false;
+    camera.up.set(0, 1, 0);
+  };
+  // the dive waits for the first rendered frames: on slow devices shader
+  // warm-up would otherwise play the cinematic over a black screen
+  let introDone = false;
+  const beginIntro = (): void => {
+    // one-shot: the frame loop may call this repeatedly (quality sampler
+    // resets its frame counter), and a second dive mid-flight would jump
+    if (userInteracted || introDone) return;
+    introDone = true;
+    const introEnd2 = scaledPreset(CAMERA_PRESETS[0]!);
+    // explicit start pose: refit may have snapped the camera already, and the
+    // dive must begin at maximum zoom-out regardless
+    fromPos.copy(INTRO_POS);
+    fromTarget.copy(INTRO_TARGET);
+    toPos.copy(introEnd2.position);
+    toTarget.copy(introEnd2.target);
+    transitionT = 0;
+    transitionSeconds = INTRO_SECONDS;
+    introActive = true;
+    controls.enabled = false;
+    dom.addEventListener(
+      'pointerdown',
+      () => {
+        controls.enabled = true;
+        transitionT = 1;
+        endIntro();
+      },
+      { once: true },
+    );
+  };
 
   controls.addEventListener('start', () => {
     userInteracted = true;
@@ -170,6 +209,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     if (transitionT < 1) {
       transitionT = 1; // keys hand control back, like a pointer down
       controls.enabled = true;
+      endIntro();
     }
   };
   const onKeyUp = (e: KeyboardEvent): void => {
@@ -236,8 +276,18 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
       const e = smoothstep(transitionT);
       camera.position.lerpVectors(fromPos, toPos, e);
       controls.target.lerpVectors(fromTarget, toTarget, e);
+      if (introActive) {
+        // bank the horizon mid-dive so the zoom-in carries a little tilt
+        const bank = 0.1 * Math.sin(Math.PI * transitionT);
+        viewDir.copy(controls.target).sub(camera.position).normalize();
+        bankQuat.setFromAxisAngle(viewDir, bank);
+        camera.up.set(0, 1, 0).applyQuaternion(bankQuat);
+      }
       controls.update();
-      if (transitionT >= 1) controls.enabled = true;
+      if (transitionT >= 1) {
+        controls.enabled = true;
+        if (introActive) endIntro();
+      }
       return;
     }
 
@@ -261,7 +311,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
 
   const refit = (): void => {
     fitScale = computeFitScale();
-    if (userInteracted) return;
+    if (userInteracted || introActive) return;
     const active =
       CAMERA_PRESETS.find((p) => p.id === activePreset) ?? CAMERA_PRESETS[0]!;
     const sp = scaledPreset(active);
@@ -288,6 +338,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, dom: HTMLElemen
     },
     getActivePreset: (): string | null => activePreset,
     refit,
+    beginIntro,
     dispose,
   };
 }

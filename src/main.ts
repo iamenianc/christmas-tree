@@ -181,6 +181,9 @@ function main(): void {
     snow.setSpread(reveal);
     treeScene.render();
 
+    // launch the dive only once frames are actually on screen
+    if (sampleFrames === 2) rig.beginIntro();
+
     sampleFrames++;
     sampleTime += rawDt;
     if ((sampleTime >= 2 && sampleFrames >= 6) || sampleTime >= 8) {
