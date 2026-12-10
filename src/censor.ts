@@ -27,7 +27,9 @@ export const isCensored = (name: string): boolean => {
   return ENTRIES.some((entry) => {
     const needle = normalize(entry);
     if (needle.includes(' ')) return hay.includes(needle);
-    return new RegExp(`(^| )${needle}( |$)`).test(hay);
+    // optional trailing s/es so plurals of every entry are caught without
+    // enumerating them (e.g. the singular-only entries still match plural use)
+    return new RegExp(`(^| )${needle}(es|s)?( |$)`).test(hay);
   });
 };
 
