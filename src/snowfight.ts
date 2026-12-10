@@ -532,39 +532,45 @@ export function createSnowFight(): SnowFight {
     shL: Key[]; elbL: Key[]; waistX: Key[]; chestX: Key[]; nod: Key[]; flare: Key[];
   }
   const throwShape = (withPresent: boolean): ThrowShape => ({
-    // torso coil: right shoulder rotates back (+y turns +X toward -Z), then
-    // unwinds through zero and opens slightly past neutral on the follow-through
-    chest: [[-2.3, 0], [-0.95, 0.6], [-0.55, 0.64], [-0.05, 0.1], [0.25, -0.38], [1.0, -0.1], [2.1, 0]],
+    // torso coil: right shoulder rotates back (+y turns +X toward -Z), holds
+    // at max cock, then SNAPS through zero — the unwind lands inside ~0.3 s
+    chest: [[-2.3, 0], [-0.95, 0.6], [-0.55, 0.66], [-0.3, 0.68], [-0.12, 0.24], [0.0, 0.06], [0.1, -0.3], [0.22, -0.38], [0.6, -0.12], [1.3, 0]],
     // pelvis leads the unwind at half amplitude, shifted earlier in u
-    pelvis: [[-2.48, 0], [-1.13, 0.3], [-0.73, 0.32], [-0.23, 0.05], [0.07, -0.19], [0.82, -0.05], [1.92, 0]],
+    pelvis: [[-2.48, 0], [-1.13, 0.3], [-0.68, 0.34], [-0.45, 0.34], [-0.24, 0.08], [-0.08, -0.16], [0.02, -0.19], [0.35, -0.08], [1.1, 0]],
     // throwing shoulder: present lifts the arm forward (negative = forward in
-    // this convention), coil tucks it back with the elbow folded, then the
-    // whip sweeps the shoulder deepening past the head while the elbow
-    // extends — the hand traces behind-head -> over -> high-forward
+    // this convention), the run-in winds it back with the elbow folded, a
+    // brief hold at max cock, THEN the whip fires — shoulder drives deep past
+    // the head while the elbow explodes open in ~0.3 s. The hand traces
+    // behind-head -> over -> high-forward, releasing at exactly u=0.
     shR: withPresent
       ? [[-4.5, 0], [-3.9, -0.75], [-2.7, -0.75], [-2.35, -0.2],
-         [-0.9, -1.15], [-0.55, -1.3], [-0.1, -1.8], [0.0, -1.95], [0.15, -2.1],
-         [0.5, -1.7], [0.9, -0.9], [1.5, -0.35], [2.2, 0]]
-      : [[-2.3, 0], [-0.9, -1.15], [-0.55, -1.3], [-0.1, -1.8], [0.0, -1.95], [0.15, -2.1],
-         [0.5, -1.7], [0.9, -0.9], [1.5, -0.35], [2.2, 0]],
-    // elbow: deep fold in the coil (hand behind the head), explosive extension
-    // through release so the hand is high and forward AT the release instant
+         [-1.45, -0.75], [-1.0, -1.25], [-0.62, -1.42], [-0.34, -1.5],
+         [-0.14, -1.93], [0.0, -1.95], [0.05, -2.14], [0.14, -1.62], [0.3, -0.88],
+         [0.55, -0.36], [1.0, -0.12], [1.6, 0]]
+      : [[-2.3, 0], [-1.45, -0.75], [-1.0, -1.25], [-0.62, -1.42], [-0.34, -1.5],
+         [-0.14, -1.93], [0.0, -1.95], [0.05, -2.14], [0.14, -1.62], [0.3, -0.88],
+         [0.55, -0.36], [1.0, -0.12], [1.6, 0]],
+    // elbow: deep fold held at max cock, explosive extension through release
+    // so the hand is high and forward AT the release instant — the snap does
+    // ~1.8 rad of unfold in ~0.3 s (about 3x the old angular rate)
     elbR: withPresent
       ? [[-4.5, 0], [-3.9, -2.1], [-2.7, -2.1], [-2.35, -0.5],
-         [-0.9, -1.85], [-0.55, -2.05], [-0.3, -1.6], [-0.1, -0.85], [0.0, -0.3],
-         [0.15, -0.15], [0.5, -0.5], [0.9, -0.55], [1.5, -0.35], [2.2, 0]]
-      : [[-2.3, -0.3], [-0.9, -1.85], [-0.55, -2.05], [-0.3, -1.6], [-0.1, -0.85], [0.0, -0.3],
-         [0.15, -0.15], [0.5, -0.5], [0.9, -0.55], [1.5, -0.35], [2.2, 0]],
-    // guide arm: points at the target through the coil (negative = forward),
-    // tucks to the chest on the release, releases with the motion
-    shL: [[-2.3, 0], [-1.2, -0.75], [-0.55, -0.85], [-0.05, -0.4], [0.25, -0.1], [1.6, 0]],
-    elbL: [[-2.3, 0], [-1.2, -0.3], [0.05, -1.0], [0.25, -1.5], [1.6, 0]],
+         [-1.45, -1.5], [-1.0, -1.95], [-0.62, -2.1], [-0.34, -2.14],
+         [-0.14, -1.0], [-0.04, -0.4], [0.0, -0.3],
+         [0.05, -0.16], [0.14, -0.5], [0.3, -0.56], [0.55, -0.48], [1.0, -0.26], [1.6, 0]]
+      : [[-2.3, -0.3], [-1.45, -1.5], [-1.0, -1.95], [-0.62, -2.1], [-0.34, -2.14],
+         [-0.14, -1.0], [-0.04, -0.4], [0.0, -0.3],
+         [0.05, -0.16], [0.14, -0.5], [0.3, -0.56], [0.55, -0.48], [1.0, -0.26], [1.6, 0]],
+    // guide arm: points at the target through the coil, snaps to the chest on
+    // the release and shakes loose just as fast
+    shL: [[-2.3, 0], [-1.2, -0.75], [-0.5, -0.9], [-0.28, -0.95], [-0.1, -0.45], [0.05, -0.1], [0.9, 0]],
+    elbL: [[-2.3, 0], [-1.2, -0.3], [-0.3, -1.1], [-0.05, -1.5], [0.15, -0.9], [0.9, 0]],
     // spine pitch distributed: arch back during the coil, drive forward through
-    waistX: [[-2.3, 0], [-0.9, -0.1], [-0.55, -0.12], [0.05, 0.16], [0.5, 0.1], [1.2, 0], [2.2, 0]],
-    chestX: [[-2.3, 0], [-0.9, -0.14], [-0.55, -0.16], [0.05, 0.26], [0.5, 0.18], [1.2, 0], [2.2, 0]],
-    nod: [[-0.3, 0], [0.1, 0.12], [0.6, 0.04], [1.4, 0]],
+    waistX: [[-2.3, 0], [-0.9, -0.1], [-0.55, -0.14], [-0.3, -0.15], [-0.1, 0.1], [0.02, 0.16], [0.2, 0.1], [0.7, 0], [1.4, 0]],
+    chestX: [[-2.3, 0], [-0.9, -0.14], [-0.55, -0.16], [-0.3, -0.17], [-0.1, 0.16], [0.02, 0.26], [0.2, 0.18], [0.7, 0], [1.4, 0]],
+    nod: [[-0.16, 0], [0.02, 0.12], [0.3, 0.04], [0.9, 0]],
     // throwing shoulder flares outward through the whip
-    flare: [[-0.5, -0.08], [0.12, 0.42], [0.9, 0]],
+    flare: [[-0.3, -0.08], [0.04, 0.42], [0.5, 0]],
   });
   const shiftedKeys = (ks: Key[], off: number): Key[] =>
     ks.map(([t, v]): Key => [t + off, v]);
