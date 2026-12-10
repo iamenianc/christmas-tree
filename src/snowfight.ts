@@ -60,6 +60,21 @@ function track(t: number, ks: Key[]): number {
 const lam = (color: number): THREE.MeshLambertMaterial =>
   new THREE.MeshLambertMaterial({ color });
 
+/**
+ * The snowman's performance runs at 3x speed: his content clock advances with
+ * real time until the knock-off (HIT_HEAD), then triples until the performance
+ * content ends (55.5 s of content = 33.7 s real), then drifts on dormant.
+ * Value-continuous at both joins; the idle sway/breathe oscillators live on
+ * real time at 3x frequency instead, so nothing pops at the handovers.
+ */
+const PERF_CONTENT_END = 55.5;
+const snowClock = (tau: number): number => {
+  if (tau <= HIT_HEAD) return tau;
+  const realEnd = HIT_HEAD + (PERF_CONTENT_END - HIT_HEAD) / 3;
+  if (tau <= realEnd) return HIT_HEAD + (tau - HIT_HEAD) * 3;
+  return PERF_CONTENT_END + (tau - realEnd);
+};
+
 export function createSnowFight(): SnowFight {
   const group = new THREE.Group();
 
@@ -513,23 +528,25 @@ export function createSnowFight(): SnowFight {
     heldBall.visible = heldVisible;
   };
 
-  function applyPose(tau: number): void {
+  function applyPose(tau: number, snTau: number = tau): void {
     boyJoints(tau);
 
-    // -- snowman --
-    const sway = Math.sin((tau / LOOP) * Math.PI * 4) * 0.03; // 2 whole cycles
-    const breathe = Math.sin((tau / LOOP) * Math.PI * 6) * 0.012;
+    // -- snowman: idle oscillators ride REAL time at 3x frequency (whole
+    // cycles per loop stay seamless); the authored performance below rides
+    // snTau, the 3x content clock --
+    const sway = Math.sin((tau / LOOP) * Math.PI * 12) * 0.03; // 6 whole cycles
+    const breathe = Math.sin((tau / LOOP) * Math.PI * 18) * 0.012; // 9 cycles
     const wobble2 =
-      tau > HIT_BASE ? Math.exp(-(tau - HIT_BASE) * 2.2) * Math.sin((tau - HIT_BASE) * 14) * 0.05 : 0;
+      tau > HIT_BASE ? Math.exp(-(tau - HIT_BASE) * 6.6) * Math.sin((tau - HIT_BASE) * 42) * 0.05 : 0;
     const shiver3 =
-      tau > HIT_HEAD && tau < HIT_HEAD + 1 ? Math.exp(-(tau - HIT_HEAD) * 3) * Math.sin((tau - HIT_HEAD) * 16) * 0.05 : 0;
+      snTau > HIT_HEAD && snTau < HIT_HEAD + 1 ? Math.exp(-(snTau - HIT_HEAD) * 3) * Math.sin((snTau - HIT_HEAD) * 16) * 0.05 : 0;
     // startle wiggle when it realises the head is gone — bridges the settle
     // and the twist so neither reads as dead air
     const notice =
-      tau > 28.6 && tau < 30.4
-        ? Math.exp(-(tau - 28.6) * 2.5) * Math.sin((tau - 28.6) * 13) * 0.04
+      snTau > 28.6 && snTau < 30.4
+        ? Math.exp(-(snTau - 28.6) * 2.5) * Math.sin((snTau - 28.6) * 13) * 0.04
         : 0;
-    const lean = track(tau, [
+    const lean = track(snTau, [
       [0, 0], [29.5, 0], [32.5, 0.16], [35.5, 0.34], [40, 0.4],
       [46, 0.22], [48.5, 0.06], [50, 0], [60, 0],
     ]);
@@ -538,22 +555,22 @@ export function createSnowFight(): SnowFight {
     baseGroup.position.y = BASE_R * 0.9 - Math.abs(wobble2) * 0.2;
     // the head falls behind: twist a full 180° to face it, fetch it, then twist
     // back while carrying — same arc out and back reads as one continuous motion
-    const bodyTurn = track(tau, [
+    const bodyTurn = track(snTau, [
       [0, 0], [31, 0], [35.5, Math.PI], [41.5, Math.PI], [46, 0], [60, 0],
     ]);
     snowRoot.rotation.y = snowYaw + bodyTurn;
 
-    const reach = track(tau, [
+    const reach = track(snTau, [
       [0, 0], [34, 0], [37, 1], [40, 1],
       [46, 1], [48.5, 0], [60, 0],
     ]);
     const pat =
-      tau > 49.5 && tau < 53.5
-        ? Math.sin((tau - 49.5) * 9) * 0.5 * Math.min(1, (53.5 - tau) / 1.2)
+      snTau > 49.5 && snTau < 53.5
+        ? Math.sin((snTau - 49.5) * 9) * 0.5 * Math.min(1, (53.5 - snTau) / 1.2)
         : 0;
     const wiggle =
-      tau > 53.5 && tau < 55.5
-        ? Math.sin((tau - 53.5) * 12) * 0.05 * Math.min(1, (55.5 - tau) / 1.0)
+      snTau > 53.5 && snTau < 55.5
+        ? Math.sin((snTau - 53.5) * 12) * 0.05 * Math.min(1, (55.5 - snTau) / 1.0)
         : 0;
     baseGroup.rotation.z += wiggle;
 
@@ -563,32 +580,32 @@ export function createSnowFight(): SnowFight {
     let hrx = 0;
     let hrz = 0;
     let hry = snowYaw;
-    if (tau < HIT_HEAD) {
+    if (snTau < HIT_HEAD) {
       hp = seatLocal.clone();
       hp.y += breathe * 0.4;
-    } else if (tau < FALL_END) {
-      const f = sampleFall(tau);
+    } else if (snTau < FALL_END) {
+      const f = sampleFall(snTau);
       hp = f.p;
       // start turning the face to camera while still rolling, so the settle
       // into the comedic pause never shows a blank white ball
-      const kb = ease(Math.min(1, Math.max(0, (tau - (FALL_END - 1.5)) / 1.5)));
+      const kb = ease(Math.min(1, Math.max(0, (snTau - (FALL_END - 1.5)) / 1.5)));
       hrx = f.rx + (-1.05 - f.rx) * kb;
       hrz = f.rz + (0.12 - f.rz) * kb;
       const camYawB = Math.atan2(8.0 - hp.x, 10.8 - hp.z);
       hry = snowYaw + (camYawB - snowYaw) * kb;
-    } else if (tau < 40) {
+    } else if (snTau < 40) {
       hp = restPos.clone();
       // lie on its back, face tilted to the default camera: coal eyes, smile
       // and carrot stay visible instead of vanishing white-on-white
-      const k = ease(Math.min(1, Math.max(0, (tau - (FALL_END - 1.5)) / 1.5)));
+      const k = ease(Math.min(1, Math.max(0, (snTau - (FALL_END - 1.5)) / 1.5)));
       hrx = finalFallRot.rx + (-1.05 - finalFallRot.rx) * k;
       hrz = finalFallRot.rz + (0.12 - finalFallRot.rz) * k;
       const camYaw = Math.atan2(8.0 - hp.x, 10.8 - hp.z);
       hry = snowYaw + (camYaw - snowYaw) * k;
-    } else if (tau < 48) {
+    } else if (snTau < 48) {
       // carried: rest -> bow around the shoulder side and over the top -> seat;
       // the wide hump (sin^0.75) keeps the head clear of the body in transit
-      const u = ease((tau - 40) / 8);
+      const u = ease((snTau - 40) / 8);
       const bump = Math.sin(u * Math.PI) ** 0.75;
       hp = restPos
         .clone()
@@ -599,9 +616,9 @@ export function createSnowFight(): SnowFight {
       hry = snowYaw;
     } else {
       hp = seatLocal.clone();
-      const settle = Math.exp(-(tau - 48) * 2.5);
-      hrx = Math.sin((tau - 48) * 10) * 0.06 * settle;
-      hrz = Math.sin((tau - 48) * 8) * 0.05 * settle;
+      const settle = Math.exp(-(snTau - 48) * 2.5);
+      hrx = Math.sin((snTau - 48) * 10) * 0.06 * settle;
+      hrz = Math.sin((snTau - 48) * 8) * 0.05 * settle;
     }
 
     // refresh world matrices so the arm solve reads true shoulder poses
@@ -615,7 +632,7 @@ export function createSnowFight(): SnowFight {
     // while the head is lifted back onto the body the sticks act as hands:
     // blend the authored reach into an aim-at-head pose so the tips stay glued
     // to the snowball instead of the head floating free of the arms
-    const carryW = track(tau, [[39, 0], [40.3, 1], [46.8, 1], [48.3, 0]]);
+    const carryW = track(snTau, [[39, 0], [40.3, 1], [46.8, 1], [48.3, 0]]);
     if (carryW > 0) {
       aimStickAt(stickL, hp, qAimL);
       aimStickAt(stickR, hp, qAimR);
@@ -629,7 +646,7 @@ export function createSnowFight(): SnowFight {
     snHead.position.copy(hp);
     snHead.rotation.set(hrx, hry, hrz);
     // ground shadow tracks the detached head, fading once it is re-seated
-    const shadowOn = tau >= HIT_HEAD && tau < 47;
+    const shadowOn = snTau >= HIT_HEAD && snTau < 47;
     headShadow.visible = shadowOn;
     if (shadowOn) {
       headShadow.position.set(
@@ -641,7 +658,7 @@ export function createSnowFight(): SnowFight {
       headShadow.scale.setScalar(Math.max(0.5, 1 - lift * 0.25));
     }
     // straighten the carrot with a little nosy wiggle while the snowman pats
-    carrot.rotation.y = track(tau, [[49.5, 0], [51, 0.25], [52.5, -0.1], [53.5, 0], [60, 0]]);
+    carrot.rotation.y = track(snTau, [[49.5, 0], [51, 0.25], [52.5, -0.1], [53.5, 0], [60, 0]]);
 
     // -- snowball flights and puffs --
     const flights: Array<[number, number, number]> = [
@@ -690,11 +707,11 @@ export function createSnowFight(): SnowFight {
   const update = (elapsed: number): void => {
     if (!launchesReady) captureLaunches();
     const tau = debugT !== null ? debugT : ((elapsed % LOOP) + LOOP) % LOOP;
-    applyPose(tau);
+    applyPose(tau, snowClock(tau));
   };
 
   // settle the loop start before the first frame
-  applyPose(0);
+  applyPose(0, snowClock(0));
 
   return {
     group,
