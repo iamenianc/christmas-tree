@@ -83,7 +83,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       softs[i] = 0.22 + Math.random() * 0.16; // slight blur: near depth of field
       alphas[i] = 0.95;
       stretches[i] = 0.7 + Math.random() * 0.3;
-      speeds[i] = 0.42 + Math.random() * 0.28;
+      speeds[i] = 1.0 + Math.random() * 0.5;
     } else if (layer === 1) {
       r =
         Math.random() < 0.68
@@ -94,7 +94,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       softs[i] = 0.04 + Math.random() * 0.06; // crisp mid field
       alphas[i] = 0.9;
       stretches[i] = 0.5 + Math.random() * 0.35;
-      speeds[i] = 0.5 + Math.random() * 0.4;
+      speeds[i] = 1.2 + Math.random() * 0.6;
     } else {
       r = Math.sqrt(Math.random()) * RADIUS;
       y = 0.6 + Math.random() * (HEIGHT - 0.6);
@@ -102,7 +102,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       softs[i] = 0.45 + Math.random() * 0.2; // soft distant dust
       alphas[i] = 0.6;
       stretches[i] = 0.25 + Math.random() * 0.35;
-      speeds[i] = 0.6 + Math.random() * 0.45;
+      speeds[i] = 1.4 + Math.random() * 0.7;
     }
     positions[i * 3] = Math.cos(a) * r;
     positions[i * 3 + 1] = y;
@@ -110,7 +110,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     velocities[i * 3 + 1] = -speeds[i]!;
     shades[i] = 1;
     phases[i] = Math.random() * Math.PI * 2;
-    swayAmps[i] = 0.18 + Math.random() * 0.3;
+    swayAmps[i] = 0.1 + Math.random() * 0.18;
     swayFreqs[i] = 0.4 + Math.random() * 0.5;
   }
 
@@ -165,7 +165,9 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
         vec3 vd = (viewMatrix * vec4(aVel, 0.0)).xyz;
         vec2 sd = vec2(vd.x, -vd.y);
         vAngle = atan(sd.y, sd.x);
-        vStretch = aStretch;
+        // faster flakes carry longer streaks: motion blur scales with speed
+        float spd = length(aVel);
+        vStretch = aStretch * clamp(0.55 + spd * 0.4, 0.55, 1.45);
         vSoft = aSoft;
         // fade flakes that drift uncomfortably close to the lens
         vAlpha = aAlpha * aShade * smoothstep(1.1, 2.6, dist);
@@ -186,7 +188,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
         vec2 q = vec2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
         // capsule streak along the motion axis, kept inside the sprite
         float T = mix(0.17, 0.09, vSoft);
-        float L = min(0.12 + 0.26 * vStretch, 0.48 - T);
+        float L = min(0.14 + 0.28 * vStretch, 0.48 - T);
         float dx = max(abs(q.x) - L, 0.0);
         float d = length(vec2(dx, q.y));
         float streak = 1.0 - smoothstep(T * 0.25, T, d);
@@ -259,8 +261,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     const varr = velAttr.array as Float32Array;
     const sarr = shadeAttr.array as Float32Array;
     // slow shared wind so the whole fall drifts instead of dropping straight
-    const windX = 0.34 * Math.sin(elapsed * 0.11) + 0.2 * Math.sin(elapsed * 0.043 + 2.1);
-    const windZ = 0.28 * Math.cos(elapsed * 0.09 + 1.3);
+    const windX = 0.22 * Math.sin(elapsed * 0.11) + 0.12 * Math.sin(elapsed * 0.043 + 2.1);
+    const windZ = 0.18 * Math.cos(elapsed * 0.09 + 1.3);
     for (let i = 0; i < COUNT; i++) {
       const x0 = arr[i * 3] ?? 0;
       const y0 = arr[i * 3 + 1] ?? 0;
@@ -284,7 +286,7 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
       const vis = bg * groundFade;
       // drift slowly through dark backdrops, sweep quickly through washed-out
       // low air so most visible flakes belong to the tree/sky/cottage zones
-      const speed = speeds[i]! * (1.45 - 0.7 * vis);
+      const speed = speeds[i]! * (1.35 - 0.45 * vis);
       let y = y0 - speed * dt;
       if (y < ground) y += curH;
       const ph = phases[i]!;
