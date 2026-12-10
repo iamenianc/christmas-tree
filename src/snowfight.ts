@@ -217,11 +217,11 @@ export function createSnowFight(): SnowFight {
   headG.add(pom);
 
   // ---------------- reload pile ----------------
-  // loose snow a brisk dash behind the boy's stance; he sprints here to repack
-  // between volleys instead of balls materialising in his mitt
+  // loose snow a hard sprint behind the boy's stance, out at the pine line;
+  // he sprints here to repack between volleys instead of balls materialising
   const backDir = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
-  const PILE_X = BOY_X + backDir.x * 3.6;
-  const PILE_Z = BOY_Z + backDir.z * 3.6;
+  const PILE_X = BOY_X + backDir.x * 7.2;
+  const PILE_Z = BOY_Z + backDir.z * 7.2;
   // stopping point at the near rim of the mound so boots stay clear of it
   const SCOOP_X = PILE_X - backDir.x * 0.55;
   const SCOOP_Z = PILE_Z - backDir.z * 0.55;
@@ -558,19 +558,19 @@ export function createSnowFight(): SnowFight {
     // plateau at 1 = parked at the pile; every run term fades out with it
     const dash = track(tau, [
       [0, 0],
-      [9.2, 0], [9.5, 0.5], [10.0, 1],               // bolt: sharp first step
-      [11.4, 1], [11.65, 0.6], [12.2, 0],            // push off the pile, land
-      [16.6, 0], [16.9, 0.5], [17.4, 1],
-      [18.7, 1], [18.95, 0.6], [19.5, 0],
-      [55.9, 0], [56.2, 0.5], [56.7, 1],
-      [58.0, 1], [58.25, 0.6], [58.9, 0],  // repack for throw 1 (wraps loop)
+      [8.9, 0], [9.35, 0.5], [10.4, 1],              // bolt off the mark
+      [11.6, 1], [12.0, 0.55], [13.1, 0],            // push off, sprint home, land into the coil
+      [16.4, 0], [16.85, 0.5], [17.9, 1],
+      [19.1, 1], [19.5, 0.55], [20.6, 0],
+      [55.6, 0], [56.05, 0.5], [57.1, 1],
+      [58.3, 1], [58.75, 0.55], [59.8, 0],  // repack for throw 1 (wraps loop)
       [60, 0],
     ]);
     const scoopW = track(tau, [
       [0, 0],
-      [10.0, 0], [10.2, 1], [11.1, 1], [11.4, 0],
-      [17.4, 0], [17.6, 1], [18.4, 1], [18.7, 0],
-      [56.7, 0], [56.9, 1], [57.7, 1], [58.0, 0],
+      [10.4, 0], [10.65, 1], [11.35, 1], [11.6, 0],
+      [17.9, 0], [18.15, 1], [18.85, 1], [19.1, 0],
+      [57.1, 0], [57.35, 1], [58.1, 1], [58.3, 0],
       [60, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
@@ -580,12 +580,12 @@ export function createSnowFight(): SnowFight {
     // stride envelope peaks mid-dash, zero while parked at the pile or stance;
     // cadence raised for the longer sprint so the stride covers the ground
     const runAmp = Math.sin(Math.PI * Math.min(1, Math.max(0, dash)));
-    const stride = Math.sin(tau * 18);
+    const stride = Math.sin(tau * 20);
 
     const crouch = track(tau, [
-      [0, 0], [10.0, 0], [10.25, 0.5], [11.05, 0.5], [11.4, 0],
-      [17.4, 0], [17.65, 0.55], [18.35, 0.55], [18.7, 0],
-      [56.7, 0], [56.95, 0.45], [57.65, 0.45], [58.0, 0],
+      [0, 0], [10.4, 0], [10.7, 0.5], [11.35, 0.5], [11.6, 0],
+      [17.9, 0], [18.2, 0.55], [18.85, 0.55], [19.1, 0],
+      [57.1, 0], [57.35, 0.45], [58.1, 0.45], [58.3, 0],
       [60, 0],
     ]);
     const dig = crouch + scoopW; // combined squat-and-dig weight at the pile
@@ -648,16 +648,16 @@ export function createSnowFight(): SnowFight {
     legL.hip.rotation.x = -crouch * 1.1 + runAmp * 0.85 * stride;
     legR.hip.rotation.x = -crouch * 1.1 - runAmp * 0.85 * stride;
     legL.knee.rotation.x =
-      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 18 + 0.8))) + crouch * 2.5;
+      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 20 + 0.8))) + crouch * 2.5;
     legR.knee.rotation.x =
-      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 18 + Math.PI + 0.8))) + crouch * 2.5;
+      runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 20 + Math.PI + 0.8))) + crouch * 2.5;
 
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       (tau < REL1) ||
-      (tau > 10.65 && tau < REL2) ||
-      (tau > 18.0 && tau < REL3) ||
-      tau > 57.3;
+      (tau > 11.0 && tau < REL2) ||
+      (tau > 18.5 && tau < REL3) ||
+      tau > 57.7;
     heldBall.visible = heldVisible;
   };
 
