@@ -23,11 +23,11 @@ interface ModeParams {
 const MODES: Record<LightingMode, ModeParams> = {
   dusk: {
     sky: '#101a3a',
-    fog: 26,
+    fog: 30,
     hemiSky: '#41528c',
     hemiGround: '#141c30',
-    hemiIntensity: 0.55,
-    ambient: 0.22,
+    hemiIntensity: 0.62,
+    ambient: 0.28,
     moon: 0.5,
     bloom: 0.52,
   },
@@ -69,7 +69,7 @@ export interface TreeScene {
 
 // [near, far] at the default camera distance; both slide back with zoom-out
 const MODE_FOG: Record<LightingMode, [number, number]> = {
-  dusk: [14, 26],
+  dusk: [17, 30],
   night: [10, 20],
   festive: [18, 32],
 };
@@ -171,11 +171,11 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.15;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(MODES.dusk.sky);
-  scene.fog = new THREE.Fog(MODES.dusk.sky, 14, MODES.dusk.fog);
+  scene.fog = new THREE.Fog(MODES.dusk.sky, 17, MODES.dusk.fog);
 
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
   camera.position.set(8.0, 6.8, 10.8);
