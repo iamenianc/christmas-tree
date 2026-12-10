@@ -135,11 +135,11 @@ export function createSnowFight(): SnowFight {
   armR.add(heldBall);
 
   // ---------------- reload pile ----------------
-  // loose snow a short dash behind the boy's stance; he sprints here to repack
+  // loose snow a brisk dash behind the boy's stance; he sprints here to repack
   // between volleys instead of balls materialising in his mitt
   const backDir = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
-  const PILE_X = BOY_X + backDir.x * 1.8;
-  const PILE_Z = BOY_Z + backDir.z * 1.8;
+  const PILE_X = BOY_X + backDir.x * 3.6;
+  const PILE_Z = BOY_Z + backDir.z * 3.6;
   // stopping point at the near rim of the mound so boots stay clear of it
   const SCOOP_X = PILE_X - backDir.x * 0.55;
   const SCOOP_Z = PILE_Z - backDir.z * 0.55;
@@ -433,32 +433,33 @@ export function createSnowFight(): SnowFight {
     // plateau at 1 = parked at the pile; every run term fades out with it
     const dash = track(tau, [
       [0, 0],
-      [9.6, 0], [10.4, 1], [11.8, 1], [12.6, 0],   // repack for throw 2
-      [17.4, 0], [18.2, 1], [19.7, 1], [20.5, 0],  // repack for throw 3
-      [55.7, 0], [56.5, 1], [57.8, 1], [58.6, 0],  // repack for throw 1 (wraps loop)
+      [9.5, 0], [10.4, 1], [11.7, 1], [12.6, 0],   // repack for throw 2
+      [17.2, 0], [18.1, 1], [19.5, 1], [20.4, 0],  // repack for throw 3
+      [55.3, 0], [56.2, 1], [57.6, 1], [58.5, 0],  // repack for throw 1 (wraps loop)
       [60, 0],
     ]);
     const scoopW = track(tau, [
       [0, 0],
-      [10.4, 0], [10.7, 1], [11.5, 1], [11.8, 0],
-      [18.2, 0], [18.5, 1], [19.4, 1], [19.7, 0],
-      [56.5, 0], [56.8, 1], [57.6, 1], [57.9, 0],
+      [10.4, 0], [10.65, 1], [11.5, 1], [11.7, 0],
+      [18.1, 0], [18.35, 1], [19.3, 1], [19.5, 0],
+      [56.2, 0], [56.45, 1], [57.4, 1], [57.6, 0],
       [60, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
     const bz = BOY_Z + (SCOOP_Z - BOY_Z) * dash;
     boyRoot.position.set(bx, surfaceY(bx, bz), bz);
     boyRoot.rotation.y = boyYaw + pileYawDelta * dash;
-    // stride envelope peaks mid-dash, zero while parked at the pile or stance
+    // stride envelope peaks mid-dash, zero while parked at the pile or stance;
+    // cadence raised for the longer sprint so the stride covers the ground
     const runAmp = Math.sin(Math.PI * Math.min(1, Math.max(0, dash)));
-    const stride = Math.sin(tau * 12);
-    const legSwing = runAmp * 0.65 * stride;
-    const armSwing = runAmp * 0.4 * stride;
+    const stride = Math.sin(tau * 16);
+    const legSwing = runAmp * 0.75 * stride;
+    const armSwing = runAmp * 0.45 * stride;
 
     const crouch = track(tau, [
-      [0, 0], [10.4, 0], [10.8, 0.5], [11.5, 0.5], [11.8, 0],
-      [18.2, 0], [18.6, 0.55], [19.4, 0.55], [19.7, 0],
-      [56.5, 0], [56.9, 0.45], [57.5, 0.45], [57.8, 0],
+      [0, 0], [10.4, 0], [10.7, 0.5], [11.5, 0.5], [11.7, 0],
+      [18.1, 0], [18.4, 0.55], [19.2, 0.55], [19.5, 0],
+      [56.2, 0], [56.5, 0.45], [57.3, 0.45], [57.6, 0],
       [60, 0],
     ]);
     const pitch = track(tau, [
@@ -468,7 +469,7 @@ export function createSnowFight(): SnowFight {
       [60, 0.04],
     ]);
     hips.position.y =
-      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(stride) - scoopW * 0.05;
+      0.52 - crouch * 0.16 - runAmp * 0.045 * Math.abs(Math.sin(tau * 8)) - scoopW * 0.05;
     hips.rotation.x = pitch + runAmp * 0.22 + scoopW * 0.45;
     headG.rotation.x =
       -pitch * 0.5 -
@@ -500,9 +501,9 @@ export function createSnowFight(): SnowFight {
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       (tau < REL1) ||
-      (tau > 11.2 && tau < REL2) ||
-      (tau > 19.0 && tau < REL3) ||
-      tau > 57.2;
+      (tau > 11.1 && tau < REL2) ||
+      (tau > 18.8 && tau < REL3) ||
+      tau > 56.9;
     heldBall.visible = heldVisible;
   };
 
