@@ -36,8 +36,9 @@ npm run preview    # serve the production bundle
   smooth-furred cavoodle, a horned sheep flock with a belled lead ewe, and a
   prancing reindeer with breath vapor and a glowing nose.
 - **Atmosphere**: three lighting modes (Dusk / Night / Festive), soft moon
-  shadows, bloom glow, vignette grade, snowfall, and a snow-globe shell on
-  max zoom-out.
+  shadows, bloom glow, vignette grade, snowfall with Off / Light / Medium /
+  Heavy density presets (default Medium), and a snow-globe shell on max
+  zoom-out.
 - **Camera**: OrbitControls with damping, subtle idle drift that yields
   instantly to input, slow auto-orbit toggle, and four smooth camera presets
   (Full / Star / Ornaments / Gifts).

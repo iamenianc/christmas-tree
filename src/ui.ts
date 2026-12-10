@@ -1,9 +1,10 @@
 import { CAMERA_PRESETS } from './cameraRig';
 import type { LightingMode } from './scene';
+import { DEFAULT_SNOW_DENSITY, type SnowDensity } from './snow';
 
 export interface UIHandlers {
   onLighting(mode: LightingMode): void;
-  onToggleSnow(enabled: boolean): void;
+  onSnowDensity(level: SnowDensity): void;
   onToggleAutoOrbit(enabled: boolean): void;
   onToggleDrift(enabled: boolean): void;
   onPreset(presetId: string): void;
@@ -62,11 +63,34 @@ export function buildUI(handlers: UIHandlers): void {
   lightGroup.appendChild(lightRow);
   body.appendChild(lightGroup);
 
+  // snowfall density presets (off hides the whole fall)
+  const snowGroup = group('Snowfall');
+  const snowRow = el('div', 'seg-row');
+  const snowLevels: Array<[SnowDensity, string]> = [
+    ['off', 'Off'],
+    ['light', 'Light'],
+    ['medium', 'Medium'],
+    ['heavy', 'Heavy'],
+  ];
+  for (const [level, label] of snowLevels) {
+    const btn = el('button', '', label);
+    btn.setAttribute('aria-pressed', level === DEFAULT_SNOW_DENSITY ? 'true' : 'false');
+    btn.addEventListener('click', () => {
+      for (const other of snowRow.querySelectorAll('button')) {
+        other.setAttribute('aria-pressed', 'false');
+      }
+      btn.setAttribute('aria-pressed', 'true');
+      handlers.onSnowDensity(level);
+    });
+    snowRow.appendChild(btn);
+  }
+  snowGroup.appendChild(snowRow);
+  body.appendChild(snowGroup);
+
   // toggles
   const toggleGroup = group('Atmosphere');
   const toggleRow = el('div', 'toggle-row');
   const toggles: Array<[string, boolean, (enabled: boolean) => void]> = [
-    ['Snow', true, handlers.onToggleSnow],
     ['Drift', true, handlers.onToggleDrift],
     ['Orbit', false, handlers.onToggleAutoOrbit],
   ];

@@ -94,6 +94,7 @@ body {
   flex: 1;
   padding: 6px 4px;
   font-size: 11px;
+  white-space: nowrap;
   color: var(--ink);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid transparent;
@@ -230,8 +231,7 @@ body.booting {
 .boot-label {
   margin: 0;
   font-size: 11px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  letter-spacing: 0.18em;
   color: var(--ink-dim);
 }
 

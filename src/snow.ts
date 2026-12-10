@@ -2,11 +2,17 @@ import * as THREE from 'three';
 import { DOME_R, SEAM_Y, surfaceY } from './planet';
 import { snowflakeTexture } from './textures';
 
+export type SnowDensity = 'off' | 'light' | 'medium' | 'heavy';
+
+/** Default flake density; medium is a denser fall than the old near cloud. */
+export const DEFAULT_SNOW_DENSITY: SnowDensity = 'medium';
+
 export interface Snowfall {
   points: THREE.Points;
   glints: THREE.Points;
   update(dt: number, elapsed: number): void;
-  setEnabled(enabled: boolean): void;
+  /** Flake density preset; off hides the whole snow system. */
+  setDensity(level: SnowDensity): void;
   /** 0 = compact cloud around the tree, 1 = fills the whole glass dome. */
   setSpread(t: number): void;
 }
@@ -14,7 +20,13 @@ export interface Snowfall {
 // near view: a compact cloud; full spread: fills the dome (flake count and
 // size grow with it so coverage stays visible from far away)
 const COUNT = 9000;
-const COUNT_NEAR = 2400;
+/** Fraction of the full flake pool drawn at the near view, per preset. */
+const DENSITY_NEAR_FRAC: Record<SnowDensity, number> = {
+  off: 0,
+  light: 0.2,
+  medium: 0.47,
+  heavy: 0.87,
+};
 const HEIGHT = 20;
 const RADIUS = 22;
 const HEIGHT_FAR = 30;
@@ -57,11 +69,26 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
-  geometry.setDrawRange(0, COUNT_NEAR);
 
   let spread = 0;
+  let density: SnowDensity = DEFAULT_SNOW_DENSITY;
   let curR = RADIUS;
   let curH = HEIGHT;
+
+  // draw range follows both the zoom spread and the chosen density preset
+  const applyDensity = (): void => {
+    const nearFrac = DENSITY_NEAR_FRAC[density];
+    geometry.setDrawRange(0, Math.round(COUNT * (nearFrac + (1 - nearFrac) * spread)));
+    const on = density !== 'off';
+    points.visible = on;
+    glints.visible = on;
+  };
+
+  const setDensity = (level: SnowDensity): void => {
+    density = level;
+    applyDensity();
+  };
+
   const setSpread = (t: number): void => {
     const next = Math.max(0, Math.min(1, t));
     if (Math.abs(next - spread) < 1e-4) return;
@@ -79,8 +106,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
     }
     curR = newR;
     curH = newH;
-    geometry.setDrawRange(0, Math.round(COUNT_NEAR + (COUNT - COUNT_NEAR) * next));
     material.size = SIZE_NEAR + (SIZE_FAR - SIZE_NEAR) * next;
+    applyDensity();
   };
 
   const update = (dt: number, elapsed: number): void => {
@@ -183,10 +210,8 @@ export function createSnow(radiusAt?: (y: number) => number): Snowfall {
   const glints = new THREE.Points(glintGeo, glintMat);
   glints.frustumCulled = false;
 
-  const setEnabled = (enabled: boolean): void => {
-    points.visible = enabled;
-    glints.visible = enabled;
-  };
+  // establish the chosen fall before the first frame
+  applyDensity();
 
-  return { points, glints, update, setEnabled, setSpread };
+  return { points, glints, update, setDensity, setSpread };
 }

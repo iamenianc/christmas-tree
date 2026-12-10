@@ -264,6 +264,7 @@ function main(): void {
     w.__reindeer = reindeer;
     w.__dog = dog;
     w.__decor = decor;
+    w.__snow = snow;
   }
 
   const resize = (): void => {
@@ -313,7 +314,7 @@ function main(): void {
 
   buildUI({
     onLighting: (mode: LightingMode) => treeScene.setLightingMode(mode),
-    onToggleSnow: (enabled: boolean) => snow.setEnabled(enabled),
+    onSnowDensity: (level) => snow.setDensity(level),
     onToggleAutoOrbit: (enabled: boolean) => rig.setAutoOrbit(enabled),
     onToggleDrift: (enabled: boolean) => rig.setDrift(enabled),
     onPreset: (presetId: string) => rig.goTo(presetId),
