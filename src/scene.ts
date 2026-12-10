@@ -282,15 +282,31 @@ export function createTreeScene(canvas: HTMLCanvasElement): TreeScene {
     }
   });
 
-  // moon on the view axis of the default camera, with its halo
+  // moon on the view axis of the default camera, with its halo — parked WAY
+  // out past the glass so it reads as thousands of miles off instead of
+  // sitting on the dome. Extends along the ray from the default camera
+  // through the old pinned spot (framing unchanged) at 170 m camera
+  // distance; worst-case orbit separation (~277 m) stays inside the far
+  // plane (300). Scale grows with distance so disc and halo keep their
+  // apparent size, shrunk a touch for an extra depth cue.
   const moonBody = makeMoon();
-  // offset laterally so the tree top doesn't eclipse it from the default view
-  // pinned just inside the dome along the same sky direction as before
   const moonDir = new THREE.Vector3(-38, 15 - SEAM_Y, -30).normalize();
-  moonBody.scale.setScalar(0.75);
-  moonBody.position.copy(moonDir).multiplyScalar(DOME_R - 2.5);
-  moonBody.position.y += SEAM_Y;
+  const moonAnchor = moonDir.multiplyScalar(DOME_R - 2.5);
+  moonAnchor.y += SEAM_Y; // world spot of the old "pinned just inside the dome"
+  const camBase = camera.position.clone(); // the 'full' preset set above
+  const moonRay = moonAnchor.sub(camBase);
+  const MOON_DIST = 170;
+  const moonScale = 0.75 * 0.9 * (MOON_DIST / moonRay.length());
+  moonBody.position
+    .copy(camBase)
+    .add(moonRay.clone().normalize().multiplyScalar(MOON_DIST));
+  moonBody.scale.setScalar(moonScale);
   scene.add(moonBody);
+  // the sky gradient's warm lift tracks the moon's real direction now
+  sky.uniforms.uMoonDir.value
+    .copy(moonBody.position)
+    .sub(camBase)
+    .normalize();
 
   // snowy ground: layered albedo + fine bump so it reads as snow, not plastic
   const snowMap = snowColorTexture();
