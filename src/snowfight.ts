@@ -3,9 +3,9 @@ import { surfaceY } from './planet';
 
 /**
  * A boy and a snowman having a snowball fight on the open slope behind-left of
- * the tree, opposite the gingerbread house. One seamless 60 s loop: every pose,
+ * the tree, opposite the gingerbread house. One seamless 50 s loop: every pose,
  * trajectory and particle is a pure function of the cycle time, and all
- * oscillators complete whole cycles per loop, so t=60 matches t=0 exactly.
+ * oscillators complete whole cycles per loop, so t=50 matches t=0 exactly.
  * Four volleys per loop — every throw strikes the head; it takes three
  * rattling hits and comes off on the fourth.
  */
@@ -17,26 +17,42 @@ export interface SnowFight {
   debugSetTime(t: number | null): void;
 }
 
-const LOOP = 60;
+const LOOP = 50;
 
 // ---- action zone: behind-left of the tree, opposite the house -------------
 // outside the sheep roam radius (11.6), inside the pine ring (22), clear of
-// the dog ring (5.2) and the gift clusters (3.8)
-const BOY_X = -16.2;
-const BOY_Z = -5.6;
+// the dog ring (5.2) and the gift clusters (3.8). The snowman holds his spot
+// and the pile keeps its landscape-validated world position (anchored off the
+// ORIGINAL mark so moving the boy never drags the pile); the boy throws from
+// the MIDPOINT of snowman <-> pile — 5.12 m each way, >= 3.2 m clearance to
+// the nearest rock/pine incl. along the whole throw corridor (checked against
+// the real seeded geometry).
 const SNOW_X = -13.5;
 const SNOW_Z = -7.0;
+const ANCHOR_X = -16.2; // original throwing mark; anchors the pile only
+const ANCHOR_Z = -5.6;
+const PILE_DIST = 7.2;
+const _adx = ANCHOR_X - SNOW_X;
+const _adz = ANCHOR_Z - SNOW_Z;
+const _adl = Math.hypot(_adx, _adz);
+const PILE_X = ANCHOR_X + (_adx / _adl) * PILE_DIST;
+const PILE_Z = ANCHOR_Z + (_adz / _adl) * PILE_DIST;
+const BOY_X = (SNOW_X + PILE_X) / 2;
+const BOY_Z = (SNOW_Z + PILE_Z) / 2;
 
 const BASE_R = 0.85; // snowman body sphere
 const HEAD_R = 0.45; // snowman head sphere
 
-// timeline anchors (seconds within the 60 s cycle). Four volleys per loop:
-// every throw strikes the head; it survives three rattling hits and comes
-// off on the fourth (HIT_HEAD), which triggers the whole fetch-and-reseat drama.
+// timeline anchors (seconds within the 50 s cycle). Four volleys per loop on
+// a 6.4 s cadence: every throw strikes the head; it survives three rattling
+// hits and comes off on the fourth (HIT_HEAD), which triggers the whole
+// fetch-and-reseat drama. Trips are 3.4 s (the sprint covers the shorter
+// midpoint->pile lane), and the post-drama cooldown runs straight into the
+// wrap — no dead waiting beats left.
 const REL1 = 5.2;
-const REL2 = 12.8;
-const REL3 = 20.4;
-const REL4 = 28.0;
+const REL2 = 11.6;
+const REL3 = 18.0;
+const REL4 = 24.4;
 const HIT1 = REL1 + 0.8; // ball flight is 0.8 s for every volley
 const HIT2 = REL2 + 0.8;
 const HIT3 = REL3 + 0.8;
@@ -227,8 +243,7 @@ export function createSnowFight(): SnowFight {
   // loose snow a hard sprint behind the boy's stance, out at the pine line;
   // he sprints here to repack between volleys instead of balls materialising
   const backDir = new THREE.Vector3(BOY_X - SNOW_X, 0, BOY_Z - SNOW_Z).normalize();
-  const PILE_X = BOY_X + backDir.x * 7.2;
-  const PILE_Z = BOY_Z + backDir.z * 7.2;
+  // PILE_X/PILE_Z are module constants anchored to the validated world spot
   // stopping point at the near rim of the mound so boots stay clear of it
   const SCOOP_X = PILE_X - backDir.x * 0.55;
   const SCOOP_Z = PILE_Z - backDir.z * 0.55;
@@ -582,23 +597,23 @@ export function createSnowFight(): SnowFight {
     // plateau at 1 = parked at the pile; every run term fades out with it
     const dash = track(tau, [
       [0, 0],
-      [7.8, 0], [8.25, 0.5], [9.3, 1],               // run 1: reload for volley 2
-      [10.5, 1], [10.95, 0.55], [12.0, 0],           // coil primes at push-off; land into the whip
-      [15.4, 0], [15.85, 0.5], [16.9, 1],            // run 2: reload for volley 3
-      [18.1, 1], [18.55, 0.55], [19.6, 0],
-      [23.0, 0], [23.45, 0.5], [24.5, 1],            // run 3: reload for volley 4
-      [25.7, 1], [26.15, 0.55], [27.2, 0],
-      [47.5, 0], [47.95, 0.5], [49.0, 1],            // run 4: reload right after the cooldown vignette
-      [50.2, 1], [50.65, 0.55], [51.7, 0],
-      [60, 0],
+      [7.0, 0], [7.45, 0.5], [8.1, 1],               // run 1: reload for volley 2
+      [9.3, 1], [9.75, 0.55], [10.4, 0],             // coil primes at push-off; land into the whip
+      [13.4, 0], [13.85, 0.5], [14.5, 1],            // run 2: reload for volley 3
+      [15.7, 1], [16.15, 0.55], [16.8, 0],
+      [19.8, 0], [20.25, 0.5], [20.9, 1],            // run 3: reload for volley 4
+      [22.1, 1], [22.55, 0.55], [23.2, 0],
+      [42.8, 0], [43.25, 0.5], [43.9, 1],            // run 4: right after the cooldown vignette
+      [45.1, 1], [45.55, 0.55], [46.2, 0],
+      [50, 0],
     ]);
     const scoopW = track(tau, [
       [0, 0],
-      [9.3, 0], [9.55, 1], [10.25, 1], [10.5, 0],
-      [16.9, 0], [17.15, 1], [17.85, 1], [18.1, 0],
-      [24.5, 0], [24.75, 1], [25.45, 1], [25.7, 0],
-      [49.0, 0], [49.25, 1], [49.95, 1], [50.2, 0],
-      [60, 0],
+      [8.1, 0], [8.35, 1], [9.05, 1], [9.3, 0],
+      [14.5, 0], [14.75, 1], [15.45, 1], [15.7, 0],
+      [20.9, 0], [21.15, 1], [21.85, 1], [22.1, 0],
+      [43.9, 0], [44.15, 1], [44.85, 1], [45.1, 0],
+      [50, 0],
     ]);
     const bx = BOY_X + (SCOOP_X - BOY_X) * dash;
     const bz = BOY_Z + (SCOOP_Z - BOY_Z) * dash;
@@ -610,14 +625,14 @@ export function createSnowFight(): SnowFight {
     const stride = Math.sin(tau * 20);
 
     const crouch = track(tau, [
-      [0, 0], [9.3, 0], [9.55, 0.5], [10.25, 0.5], [10.5, 0],
-      [16.9, 0], [17.15, 0.55], [17.85, 0.55], [18.1, 0],
-      [24.5, 0], [24.75, 0.45], [25.45, 0.45], [25.7, 0],
-      [49.0, 0], [49.25, 0.45], [49.95, 0.45], [50.2, 0],
-      [60, 0],
+      [0, 0], [8.1, 0], [8.35, 0.5], [9.05, 0.5], [9.3, 0],
+      [14.5, 0], [14.75, 0.55], [15.45, 0.55], [15.7, 0],
+      [20.9, 0], [21.15, 0.45], [21.85, 0.45], [22.1, 0],
+      [43.9, 0], [44.15, 0.45], [44.85, 0.45], [45.1, 0],
+      [50, 0],
     ]);
     const dig = crouch + scoopW; // combined squat-and-dig weight at the pile
-    const headWatch = track(tau, [[34, 0], [36, 0.25], [42, 0.25], [44, 0]]);
+    const headWatch = track(tau, [[30.4, 0], [32.4, 0.25], [38.4, 0.25], [40.4, 0]]);
 
     // -- idle life: whole cycles per loop keep the seam exact --
     const weightShift = Math.sin((tau / LOOP) * Math.PI * 2);
@@ -680,13 +695,13 @@ export function createSnowFight(): SnowFight {
     legR.knee.rotation.x =
       runAmp * (0.3 + 0.95 * Math.max(0, Math.cos(tau * 20 + Math.PI + 0.8))) + crouch * 2.5;
 
-    // -- post-fight cooldown (39.9-55.2): the drama ends and he must NOT stand
+    // -- post-fight cooldown (37.1-48.2): the drama ends and he must NOT stand
     // frozen — victory hops, an arms shake-out, two empty-handed practice
     // windmills, an over-shoulder glance that triggers the reload sprint, then
     // a ball check once packed. Every window dies to zero far from the seam. --
-    const wJump = win(tau, 39.9, 41.7, 0.25);
+    const wJump = win(tau, 37.1, 38.8, 0.25);
     if (wJump > 0) {
-      const hop = Math.abs(Math.sin((tau - 39.9) * (Math.PI / 0.55)));
+      const hop = Math.abs(Math.sin((tau - 37.1) * (Math.PI / 0.55)));
       pelvis.position.y += wJump * hop * 0.085;
       legL.knee.rotation.x += wJump * (0.3 * (1 - hop) + 0.12);
       legR.knee.rotation.x += wJump * (0.3 * (1 - hop) + 0.12);
@@ -697,23 +712,23 @@ export function createSnowFight(): SnowFight {
       chest.rotation.x += wJump * -0.08;
       neck.rotation.x += wJump * -0.12;
     }
-    const wShake = win(tau, 41.7, 44.6, 0.35);
+    const wShake = win(tau, 38.8, 40.4, 0.3);
     if (wShake > 0) {
-      const flap = Math.sin((tau - 41.7) * 15);
+      const flap = Math.sin((tau - 38.8) * 15);
       armR.shoulder.rotation.x += wShake * -0.9;
       armL.shoulder.rotation.x += wShake * -0.9;
       armR.shoulder.rotation.z += wShake * 0.3 * flap;
       armL.shoulder.rotation.z -= wShake * 0.3 * flap;
       armR.elbow.rotation.z += wShake * 0.35 * flap;
       armL.elbow.rotation.z -= wShake * 0.35 * flap;
-      chest.rotation.y += wShake * 0.1 * Math.sin((tau - 41.7) * 15 + 1.0);
-      headG.rotation.y += wShake * 0.12 * Math.sin((tau - 41.7) * 15 + 0.5);
+      chest.rotation.y += wShake * 0.1 * Math.sin((tau - 38.8) * 15 + 1.0);
+      headG.rotation.y += wShake * 0.12 * Math.sin((tau - 38.8) * 15 + 0.5);
     }
-    const wMill1 = win(tau, 44.6, 45.55, 0.14);
-    const wMill2 = win(tau, 45.7, 46.6, 0.14);
+    const wMill1 = win(tau, 40.4, 41.15, 0.12);
+    const wMill2 = win(tau, 41.3, 42.0, 0.12);
     if (wMill1 > 0 || wMill2 > 0) {
-      const s1 = Math.sin(Math.min(1, Math.max(0, (tau - 44.6) / 0.95)) * Math.PI);
-      const s2 = Math.sin(Math.min(1, Math.max(0, (tau - 45.7) / 0.9)) * Math.PI);
+      const s1 = Math.sin(Math.min(1, Math.max(0, (tau - 40.4) / 0.75)) * Math.PI);
+      const s2 = Math.sin(Math.min(1, Math.max(0, (tau - 41.3) / 0.7)) * Math.PI);
       const sw = s1 * wMill1 + s2 * 0.85 * wMill2;
       armR.shoulder.rotation.x += -2.3 * sw;
       armR.elbow.rotation.x +=
@@ -721,11 +736,11 @@ export function createSnowFight(): SnowFight {
       armL.shoulder.rotation.x += -0.45 * sw;
       armL.elbow.rotation.x += -0.3 * sw;
     }
-    const wGlance = win(tau, 46.8, 47.5, 0.12);
+    const wGlance = win(tau, 42.1, 42.7, 0.12);
     neck.rotation.y += wGlance * 0.55;
-    const wCheck = win(tau, 52.8, 55.2, 0.4);
+    const wCheck = win(tau, 46.6, 48.2, 0.4);
     if (wCheck > 0) {
-      armR.elbow.rotation.x += -wCheck * 0.55 + wCheck * 0.1 * Math.sin((tau - 52.8) * 6);
+      armR.elbow.rotation.x += -wCheck * 0.55 + wCheck * 0.1 * Math.sin((tau - 46.6) * 6);
       armL.elbow.rotation.x += -wCheck * 0.3;
       headG.rotation.x += wCheck * 0.18;
     }
@@ -733,10 +748,10 @@ export function createSnowFight(): SnowFight {
     // held ball: appears mid-scoop at the pile, gone at each release
     const heldVisible =
       tau < REL1 ||
-      (tau > 9.9 && tau < REL2) ||
-      (tau > 17.5 && tau < REL3) ||
-      (tau > 25.1 && tau < REL4) ||
-      tau > 49.6;
+      (tau > 8.7 && tau < REL2) ||
+      (tau > 15.1 && tau < REL3) ||
+      (tau > 21.5 && tau < REL4) ||
+      tau > 44.5;
     heldBall.visible = heldVisible;
   };
 

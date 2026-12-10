@@ -156,7 +156,7 @@ function main(): void {
   enableShadows(house.group);
   const attnTip = new THREE.Vector3();
 
-  // boy + snowman snowball fight on the rear-left slope, seamless 60 s loop
+  // boy + snowman snowball fight on the rear-left slope, seamless 50 s loop
   const fight = createSnowFight();
   treeScene.scene.add(fight.group);
   enableShadows(fight.group);
