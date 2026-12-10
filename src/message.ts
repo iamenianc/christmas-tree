@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CENSOR_FALLBACK, isCensored } from './censor';
 import { surfaceY } from './planet';
 
 export interface SnowMessage {
@@ -45,9 +46,12 @@ export function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
 }
 
-// signature is fixed; only the recipients customise
+// signature is fixed; only the recipients customise.
+// Censored names never reach the snow; if nothing survives, fall back.
 export function messageLines(): [string, string] {
-  return [`Merry Christmas ${joinNames(recipientNames())}!`, 'From Hazel the Dog'];
+  const kept = recipientNames().filter((name) => !isCensored(name));
+  const display = kept.length > 0 ? joinNames(kept) : CENSOR_FALLBACK;
+  return [`Merry Christmas ${display}!`, 'From Hazel the Dog'];
 }
 
 const LINES = messageLines();
