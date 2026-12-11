@@ -16,8 +16,8 @@ export interface DecorBuild {
   update(elapsed: number, dt: number): void;
   open(gift: THREE.Group): void;
   hitGift(raycaster: THREE.Raycaster): { group: THREE.Group; dist: number } | null;
-  hitBauble(raycaster: THREE.Raycaster): THREE.Group | null;
-  bounceBauble(bauble: THREE.Group): void;
+  hitBauble(raycaster: THREE.Raycaster): number | null;
+  bounceBauble(slot: number): void;
 }
 
 const ORNAMENT_COLORS = [0xc8102e, 0xe6b31e, 0xc9ccd6, 0x1e3a8a, 0xf3ead8, 0x8a1f3d];
@@ -513,14 +513,123 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     }
   };
 
+  // ---- baubles launched by opened gifts: high random arcs, snow-surface
+  // bounces, then they persist where they land (never despawned on regen) ----
+  const BAUBLE_R = 0.1;
+  const BAUBLE_GRAV = 9.8;
+  // fixed instance pool (ball + cap share slot order), ring-recycled only if
+  // it saturates — hundreds of persisted baubles before any slot is reused
+  const BAUBLE_CAP = 400;
+  const flyBalls = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(BAUBLE_R, 12, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.15,
+      metalness: 0.95,
+      envMapIntensity: 1.2,
+    }),
+    BAUBLE_CAP,
+  );
+  const flyCaps = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 0.035, 8),
+    new THREE.MeshStandardMaterial({ color: 0xcaa64e, roughness: 0.35, metalness: 0.85 }),
+    BAUBLE_CAP,
+  );
+  // instances fly far outside the initial attribute bounds — never auto-cull
+  flyBalls.frustumCulled = false;
+  flyCaps.frustumCulled = false;
+  group.add(flyBalls);
+  group.add(flyCaps);
+
+  interface FlyBauble {
+    active: boolean;
+    settled: boolean;
+    pos: THREE.Vector3;
+    vel: THREE.Vector3;
+    quat: THREE.Quaternion;
+    spinAxis: THREE.Vector3;
+    spinSpeed: number;
+    bounces: number;
+  }
+  const flyBaubles: FlyBauble[] = [];
+  for (let i = 0; i < BAUBLE_CAP; i++) {
+    flyBaubles.push({
+      active: false,
+      settled: false,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      quat: new THREE.Quaternion(),
+      spinAxis: new THREE.Vector3(0, 1, 0),
+      spinSpeed: 0,
+      bounces: 0,
+    });
+  }
+  const fbM = new THREE.Matrix4();
+  const fbQ = new THREE.Quaternion();
+  const fbPos = new THREE.Vector3();
+  const fbScl = new THREE.Vector3(1, 1, 1);
+  const fbOff = new THREE.Vector3();
+  const fbZero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < BAUBLE_CAP; i++) {
+    flyBalls.setMatrixAt(i, fbZero);
+    flyCaps.setMatrixAt(i, fbZero);
+    flyBalls.setColorAt(i, col.set(0xffffff));
+  }
+  flyBalls.instanceMatrix.needsUpdate = true;
+  flyCaps.instanceMatrix.needsUpdate = true;
+  if (flyBalls.instanceColor) flyBalls.instanceColor.needsUpdate = true;
+
+  let nextFlySlot = 0;
+
+  const writeFlyMatrices = (slot: number): void => {
+    const fb = flyBaubles[slot]!;
+    fbM.compose(fb.pos, fb.quat, fbScl);
+    flyBalls.setMatrixAt(slot, fbM);
+    fbOff.set(0, 0.105, 0).applyQuaternion(fb.quat);
+    fbM.compose(fbPos.copy(fb.pos).add(fbOff), fb.quat, fbScl);
+    flyCaps.setMatrixAt(slot, fbM);
+  };
+
+  // per-run randomness: every launch arc differs (launches are behavior, not
+  // seeded layout)
+  const rrand = (a: number, b: number): number => a + Math.random() * (b - a);
+
+  const randomSpinAxis = (fb: FlyBauble): void => {
+    fb.spinAxis.set(rrand(-1, 1), rrand(-0.4, 0.4), rrand(-1, 1));
+    if (fb.spinAxis.lengthSq() < 1e-6) fb.spinAxis.set(1, 0, 0);
+    fb.spinAxis.normalize();
+  };
+
+  const launchBauble = (origin: THREE.Vector3): void => {
+    const slot = nextFlySlot;
+    nextFlySlot = (nextFlySlot + 1) % BAUBLE_CAP;
+    const fb = flyBaubles[slot]!;
+    fb.active = true;
+    fb.settled = false;
+    fb.bounces = 0;
+    fb.pos.set(origin.x, origin.y + 0.18, origin.z);
+    // outward-biased heading so the arc clears the tree, with enough spread
+    // that every launch still reads as a random trajectory
+    const heading = Math.atan2(origin.z, origin.x) + rrand(-1.1, 1.1);
+    // horizontal spread tuned so bounces keep landings inside the ~18 m field
+    const vh = rrand(1.3, 2.9);
+    fb.vel.set(Math.cos(heading) * vh, rrand(10.5, 13.5), Math.sin(heading) * vh);
+    randomSpinAxis(fb);
+    fb.spinSpeed = rrand(5, 11) * (Math.random() < 0.5 ? -1 : 1);
+    fb.quat.identity();
+    flyBalls.setColorAt(slot, col.set(ORNAMENT_COLORS[Math.floor(Math.random() * ORNAMENT_COLORS.length)]!));
+    if (flyBalls.instanceColor) flyBalls.instanceColor.needsUpdate = true;
+    writeFlyMatrices(slot);
+    flyBalls.instanceMatrix.needsUpdate = true;
+    flyCaps.instanceMatrix.needsUpdate = true;
+  };
+
   interface GiftAnim {
     group: THREE.Group;
     phase: 'idle' | 'opening' | 'hidden' | 'regen';
     t: number;
     regenAt: number;
-    bauble: THREE.Group;
-    baubleBaseY: number;
-    bounceT: number;
+    launched: boolean;
     /** snow-surface height at this gift's spot on the curved planet */
     baseY: number;
   }
@@ -557,42 +666,12 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
       ),
     );
 
-    // the bauble an opened gift leaves behind on the snow
-    const bauble = new THREE.Group();
-    bauble.userData.bauble = true;
-    const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1, 12, 10),
-      new THREE.MeshStandardMaterial({
-        color: ORNAMENT_COLORS[(i * 7) % ORNAMENT_COLORS.length]!,
-        roughness: 0.15,
-        metalness: 0.95,
-        envMapIntensity: 1.2,
-      }),
-    );
-    bauble.add(ball);
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.02, 0.035, 8),
-      new THREE.MeshStandardMaterial({
-        color: 0xcaa64e,
-        roughness: 0.35,
-        metalness: 0.85,
-      }),
-    );
-    cap.position.y = 0.105;
-    bauble.add(cap);
-    bauble.position.copy(gift.position);
-    bauble.position.y = gift.position.y + 0.1;
-    bauble.visible = false;
-    group.add(bauble);
-
     gifts.push({
       group: gift,
       phase: 'idle',
       t: 0,
       regenAt: 0,
-      bauble,
-      baubleBaseY: gift.position.y + 0.1,
-      bounceT: -1,
+      launched: false,
       baseY: gift.position.y,
     });
   };
@@ -615,8 +694,6 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     const a = -0.17 + (1.7 / 5) * i;
     addGift(27 + i, a, 2.6 + rand() * 0.55);
   }
-  const baubleToGa = new Map<THREE.Group, GiftAnim>();
-  for (const ga of gifts) baubleToGa.set(ga.bauble, ga);
   const syncSpots = (): void => {
     giftSpots.length = 0;
     for (const ga of gifts) {
@@ -644,28 +721,43 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     if (!ga || ga.phase !== 'idle') return;
     ga.phase = 'opening';
     ga.t = 0;
+    ga.launched = false;
     spawnBurst(ga.group.position);
     spawnDoves(ga.group.position);
     chime();
     syncSpots();
   };
 
-  const hitBauble = (raycaster: THREE.Raycaster): THREE.Group | null => {
-    const hits = raycaster.intersectObjects(
-      gifts.filter((ga) => ga.bauble.visible).map((ga) => ga.bauble),
-      true,
-    );
-    if (hits.length === 0) return null;
-    let node: THREE.Object3D | null = hits[0]!.object;
-    while (node && !node.userData.bauble) node = node.parent;
-    return (node as THREE.Group) ?? null;
+  const hitBauble = (raycaster: THREE.Raycaster): number | null => {
+    const hits = raycaster.intersectObject(flyBalls, false);
+    for (const h of hits) {
+      const id = h.instanceId;
+      if (id !== undefined && flyBaubles[id]!.active) return id;
+    }
+    return null;
   };
 
-  const bounceBauble = (baubleGroup: THREE.Group): void => {
-    const ga = baubleToGa.get(baubleGroup);
-    if (!ga) return;
-    ga.bounceT = 0;
-    spawnBurst(baubleGroup.position);
+  const bounceBauble = (slot: number): void => {
+    const fb = flyBaubles[slot];
+    if (!fb || !fb.active) return;
+    spawnBurst(fb.pos);
+    if (fb.settled) {
+      // playful hop from wherever it came to rest
+      fb.settled = false;
+      fb.bounces = 0;
+      const a = rrand(0, Math.PI * 2);
+      fb.vel.set(
+        Math.cos(a) * rrand(0.2, 0.7),
+        rrand(2.2, 3.0),
+        Math.sin(a) * rrand(0.2, 0.7),
+      );
+      randomSpinAxis(fb);
+      fb.spinSpeed = rrand(4, 8) * (Math.random() < 0.5 ? -1 : 1);
+    } else {
+      // mid-flight: an upward kick and a faster tumble
+      fb.vel.y = Math.max(fb.vel.y, 0) + 1.6;
+      fb.spinSpeed *= 1.5;
+    }
   };
 
   const update = (elapsed: number, dt: number): void => {
@@ -717,6 +809,11 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
     for (const ga of gifts) {
       if (ga.phase === 'opening') {
         ga.t += dt;
+        // at the peak of the box's pop, the bauble rockets out of it
+        if (!ga.launched && ga.t >= 0.32) {
+          ga.launched = true;
+          launchBauble(ga.group.position);
+        }
         const k = Math.min(1, ga.t / 0.9);
         ga.group.rotation.y += 6 * dt;
         ga.group.position.y = ga.baseY + Math.sin(k * Math.PI) * 0.12;
@@ -726,8 +823,6 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.group.visible = false;
           ga.group.scale.setScalar(1);
           ga.group.position.y = ga.baseY;
-          // the opened gift leaves its bauble on the snow
-          ga.bauble.visible = true;
           ga.regenAt = elapsed + randRange(2.5, 5);
           syncSpots();
         }
@@ -737,7 +832,6 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.t = 0;
           ga.group.visible = true;
           ga.group.scale.setScalar(0.01);
-          ga.bauble.visible = false;
           // silent respawn: the burst is enough, no chime on spontaneous regen
           spawnBurst(ga.group.position);
           syncSpots();
@@ -752,20 +846,43 @@ export function buildDecorations(tree: TreeBuild): DecorBuild {
           ga.group.rotation.y = 0;
         }
       }
-      // tapped bauble: hop, spin, sparkle
-      if (ga.bounceT >= 0) {
-        ga.bounceT += dt;
-        const bk = ga.bounceT / 0.6;
-        if (bk >= 1) {
-          ga.bounceT = -1;
-          ga.bauble.position.y = ga.baubleBaseY;
-          ga.bauble.rotation.y = 0;
+    }
+
+    // baubles in flight: gravity, snow-surface bounces with damping, then a
+    // permanent rest where they land — settled baubles are never removed
+    let flyDirty = false;
+    for (let s = 0; s < BAUBLE_CAP; s++) {
+      const fb = flyBaubles[s]!;
+      if (!fb.active || fb.settled) continue;
+      const bdt = Math.min(dt, 0.05);
+      fb.vel.y -= BAUBLE_GRAV * bdt;
+      fb.pos.addScaledVector(fb.vel, bdt);
+      const groundY = surfaceY(fb.pos.x, fb.pos.z) + BAUBLE_R;
+      if (fb.pos.y <= groundY && fb.vel.y < 0) {
+        fb.pos.y = groundY;
+        if (Math.abs(fb.vel.y) < 0.85 || fb.bounces >= 5) {
+          fb.settled = true;
+          fb.vel.set(0, 0, 0);
+          // rest slightly sunk so it reads as seated in the snow
+          fb.pos.y = surfaceY(fb.pos.x, fb.pos.z) + BAUBLE_R * 0.8;
         } else {
-          ga.bauble.position.y =
-            ga.baubleBaseY + Math.sin(bk * Math.PI) * 0.22;
-          ga.bauble.rotation.y += 6 * dt;
+          fb.vel.y = -fb.vel.y * rrand(0.5, 0.62);
+          fb.vel.x *= 0.7;
+          fb.vel.z *= 0.7;
+          fb.spinSpeed *= 0.65;
+          fb.bounces++;
         }
       }
+      if (!fb.settled) {
+        fbQ.setFromAxisAngle(fb.spinAxis, fb.spinSpeed * bdt);
+        fb.quat.premultiply(fbQ);
+      }
+      writeFlyMatrices(s);
+      flyDirty = true;
+    }
+    if (flyDirty) {
+      flyBalls.instanceMatrix.needsUpdate = true;
+      flyCaps.instanceMatrix.needsUpdate = true;
     }
 
     // doves: flap out of the opened gift, settle to a glide, fade away

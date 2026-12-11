@@ -317,9 +317,9 @@ function main(): void {
       treeScene.camera,
     );
     // nearest tap wins: baubles hop, gifts open, dog barks, sheep bleat
-    const bauble = decor.hitBauble(raycaster);
-    if (bauble) {
-      decor.bounceBauble(bauble);
+    const baubleSlot = decor.hitBauble(raycaster);
+    if (baubleSlot !== null) {
+      decor.bounceBauble(baubleSlot);
       return;
     }
     const dogDist = dog.hitTest(raycaster);
